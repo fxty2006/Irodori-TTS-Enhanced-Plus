@@ -1,0 +1,23 @@
+{
+    "output_dir": "outputs/%date%",
+    "filename_pattern": "%date%_%time%_%filename%",
+    "gemini_api_key": "",
+    "pad_silence_front_sec": 2.0,
+    "pad_silence_back_sec": 1.0,
+    "merge_silence_sec": 2.0,
+    "merge_silence_front_sec": 1.0,
+    "merge_silence_back_sec": 1.0,
+    "llm_type": "Ollama (Local)",
+    "ollama_model": "hf.co/mradermacher/gemma-4-31B-it-abliterated-GGUF:Q4_K_M",
+    "gemini_model": "gemini-3.6-flash",
+    "num_steps": 50,
+    "num_candidates": 1,
+    "seed_raw": "",
+    "cfg_guidance_mode": "independent",
+    "cfg_scale_text": 10.0,
+    "cfg_scale_speaker": 10.0,
+    "trim_threshold": 0.001,
+    "trim_margin_ms": 20.0,
+    "tail_margin_seconds": 0.25,
+    "tail_fade_enabled": true
+}

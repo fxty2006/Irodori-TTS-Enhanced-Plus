@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Irodori-TTS & VoiceDesign WebUI 画面構成別設定項目・公式解説ガイド</title>
+    <!-- Google Fonts のインポート -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;600;800&family=Noto+Sans+JP:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #080b11;
+            --card-bg: rgba(15, 23, 42, 0.65);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --primary: #7c3aed;
+            --primary-glow: rgba(124, 58, 237, 0.25);
+            --secondary: #2563eb;
+            --secondary-glow: rgba(37, 99, 237, 0.25);
+            --accent: #db2777;
+            --accent-glow: rgba(219, 39, 119, 0.25);
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --glass-blur: blur(16px);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            line-height: 1.6;
+            background-image: 
+                radial-gradient(circle at 5% 15%, rgba(124, 58, 237, 0.12) 0%, transparent 40%),
+                radial-gradient(circle at 95% 85%, rgba(37, 99, 237, 0.12) 0%, transparent 40%);
+            background-attachment: fixed;
+            padding: 3rem 1.5rem;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        /* ヘッダー */
+        header {
+            text-align: center;
+            margin-bottom: 4rem;
+            position: relative;
+        }
+
+        .logo-area {
+            display: inline-block;
+            font-family: 'Outfit', sans-serif;
+            font-size: 3.5rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #a78bfa, #60a5fa, #f472b6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -1.5px;
+            margin-bottom: 0.8rem;
+            filter: drop-shadow(0 4px 15px rgba(124, 58, 237, 0.25));
+        }
+
+        h1 {
+            font-size: 2.2rem;
+            font-weight: 900;
+            color: #ffffff;
+            margin-bottom: 1.2rem;
+            letter-spacing: -0.5px;
+            font-family: 'Noto Sans JP', sans-serif;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 1.05rem;
+            max-width: 800px;
+            margin: 0 auto;
+            font-weight: 400;
+        }
+
+        .badge-container {
+            display: flex;
+            justify-content: center;
+            gap: 0.8rem;
+            margin-top: 2rem;
+            flex-wrap: wrap;
+        }
+
+        .badge {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-color);
+            padding: 0.5rem 1rem;
+            border-radius: 50px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #ffffff;
+            backdrop-filter: var(--glass-blur);
+        }
+
+        .badge.active {
+            border-color: #a78bfa;
+            background: rgba(124, 58, 237, 0.15);
+            color: #c084fc;
+        }
+
+        /* 調整の鉄則 */
+        .alert-box {
+            background: linear-gradient(90deg, rgba(124, 58, 237, 0.15) 0%, rgba(37, 99, 237, 0.15) 100%);
+            border: 1px solid rgba(167, 139, 250, 0.2);
+            border-radius: 16px;
+            padding: 1.5rem;
+            margin-bottom: 3.5rem;
+            display: flex;
+            align-items: center;
+            gap: 1.2rem;
+            backdrop-filter: var(--glass-blur);
+        }
+
+        .alert-icon {
+            font-size: 2.2rem;
+        }
+
+        .alert-content h3 {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 0.3rem;
+        }
+
+        .alert-content p {
+            font-size: 0.85rem;
+            color: #cbd5e1;
+        }
+
+        /* 大セクションタイトル */
+        .page-section-title {
+            font-size: 1.8rem;
+            font-weight: 900;
+            margin-top: 5rem;
+            margin-bottom: 2.5rem;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+            border-bottom: 2px solid var(--border-color);
+            padding-bottom: 1rem;
+            font-family: 'Noto Sans JP', sans-serif;
+            letter-spacing: -0.5px;
+        }
+
+        .page-section-title span {
+            font-size: 1.1rem;
+            color: var(--text-muted);
+            font-weight: 500;
+            margin-left: auto;
+        }
+
+        /* 設定項目カード */
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 28px;
+            padding: 3rem;
+            margin-bottom: 3.5rem;
+            backdrop-filter: var(--glass-blur);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+            position: relative;
+        }
+
+        .ui-order-badge {
+            position: absolute;
+            top: 2rem;
+            left: 2rem;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: #ffffff;
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.8rem;
+            font-weight: 800;
+            padding: 0.3rem 0.8rem;
+            border-radius: 8px;
+            box-shadow: 0 0 10px var(--primary-glow);
+        }
+
+        /* 個別パラメータレイアウト */
+        .parameter-block {
+            margin-top: 1.5rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 2rem;
+        }
+
+        .parameter-block:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+
+        .param-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.8rem;
+            flex-wrap: wrap;
+            gap: 0.6rem;
+        }
+
+        .param-name {
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        .param-name .original-name {
+            font-size: 0.9rem;
+            font-weight: 500;
+            color: var(--text-muted);
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .param-meta {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .meta-tag {
+            font-size: 0.72rem;
+            padding: 0.25rem 0.6rem;
+            border-radius: 6px;
+            font-weight: 600;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .tag-default {
+            background: rgba(37, 99, 237, 0.15);
+            color: #93c5fd;
+            border: 1px solid rgba(37, 99, 237, 0.25);
+        }
+
+        .tag-range {
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--text-muted);
+            border: 1px solid var(--border-color);
+        }
+
+        .tag-special {
+            background: rgba(219, 39, 119, 0.15);
+            color: #fbcfe8;
+            border: 1px solid rgba(219, 39, 119, 0.25);
+        }
+
+        .param-description {
+            font-size: 0.92rem;
+            color: #cbd5e1;
+            margin-bottom: 1.2rem;
+        }
+
+        /* 視覚的スライダーバー */
+        .visual-bar {
+            height: 8px;
+            background: rgba(255, 255, 255, 0.06);
+            border-radius: 12px;
+            position: relative;
+            margin: 1.2rem 0;
+            max-width: 600px;
+        }
+
+        .visual-fill {
+            height: 100%;
+            border-radius: 12px;
+            background: linear-gradient(90deg, var(--secondary), var(--primary));
+        }
+
+        .visual-pointer {
+            width: 16px;
+            height: 16px;
+            background: #ffffff;
+            border: 4px solid var(--primary);
+            border-radius: 50%;
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px var(--primary);
+        }
+
+        .visual-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            font-weight: 500;
+            max-width: 600px;
+        }
+
+        /* ドロップダウン型表示 */
+        .visual-dropdown {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--border-color);
+            padding: 0.6rem;
+            border-radius: 10px;
+            font-size: 0.8rem;
+            display: inline-flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 0.8rem;
+        }
+
+        .dropdown-option {
+            background: rgba(255, 255, 255, 0.04);
+            padding: 0.25rem 0.7rem;
+            border-radius: 6px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .dropdown-option.selected {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: #ffffff;
+            box-shadow: 0 0 12px var(--primary-glow);
+        }
+
+        /* EMOJI ANNOTATIONS GRID */
+        .emoji-section {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 28px;
+            padding: 3rem;
+            margin-bottom: 4rem;
+            backdrop-filter: var(--glass-blur);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+        }
+
+        .emoji-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 1.5rem;
+            margin-top: 1.5rem;
+        }
+
+        .emoji-card {
+            background: rgba(255, 255, 255, 0.015);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.2rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .emoji-card:hover {
+            border-color: rgba(219, 39, 119, 0.3);
+            background: rgba(219, 39, 119, 0.03);
+            box-shadow: 0 8px 24px rgba(219, 39, 119, 0.12);
+            transform: translateY(-3px);
+        }
+
+        .emoji-display {
+            font-size: 2.2rem;
+            min-width: 50px;
+            height: 50px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .emoji-info {
+            display: flex;
+            flex-direction: column;
+            gap: 0.15rem;
+        }
+
+        .emoji-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .emoji-desc {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        /* GUIDE TIPS */
+        .guide-tips-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 2.5rem;
+            margin-bottom: 4rem;
+        }
+
+        @media (max-width: 968px) {
+            .guide-tips-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .tips-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            padding: 2.5rem;
+            backdrop-filter: var(--glass-blur);
+        }
+
+        .tips-list {
+            margin-top: 1rem;
+            padding-left: 1.2rem;
+            font-size: 0.88rem;
+            color: #cbd5e1;
+        }
+
+        .tips-list li {
+            margin-bottom: 0.8rem;
+        }
+
+        .tips-list strong {
+            color: #ffffff;
+        }
+
+        /* SYSTEM TABLE */
+        .system-section {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 28px;
+            padding: 3rem;
+            margin-bottom: 4rem;
+            backdrop-filter: var(--glass-blur);
+        }
+
+        .comparison-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.82rem;
+        }
+
+        .comparison-table th {
+            text-align: left;
+            padding: 0.7rem 0.9rem;
+            background: rgba(255, 255, 255, 0.02);
+            border-bottom: 2px solid var(--border-color);
+            color: #ffffff;
+            font-weight: 600;
+        }
+
+        .comparison-table td {
+            padding: 0.7rem 0.9rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            color: #cbd5e1;
+        }
+
+        .comparison-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        footer {
+            text-align: center;
+            margin-top: 6rem;
+            color: var(--text-muted);
+            font-size: 0.82rem;
+            border-top: 1px solid var(--border-color);
+            padding-top: 2.5rem;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <!-- ヘッダー -->
+    <header>
+        <div class="logo-area">Irodori-TTS</div>
+        <h1>WebUI 画面構成別設定項目・公式解説ガイド</h1>
+        <p class="subtitle">公式仕様書（docs/parameters.md）および感情アノテーション定義（EMOJI_ANNOTATIONS.md）に基づき、音声生成に与える影響や効果を体系的に整理した公式ビジュアルガイドです。</p>
+        <div class="badge-container">
+            <span class="badge active">● v3.0 (最新モデル対応)</span>
+            <span class="badge">● EMOJI_ANNOTATIONS 準拠</span>
+            <span class="badge">● Dドライブローカル動作環境</span>
+        </div>
+    </header>
+
+    <!-- 調整の鉄則アラート -->
+    <div class="alert-box">
+        <div class="alert-icon">⚡</div>
+        <div class="alert-content">
+            <h3>音声調整の鉄則：パラメータは一度に1つずつ変更すること</h3>
+            <p>Irodori-TTSは表現力が極めて高い反面、複数の設定を同時に変更すると、どのパラメータが声質や自然さに影響を与えたのか切り分けができなくなります。調整は必ず個別に行ってください。</p>
+        </div>
+    </div>
+
+    <!-- ====================================================================================
+         SECTION 1: 標準 Irodori-TTS WebUI
+         ==================================================================================== -->
+    <div class="page-section-title">
+        🟢 1. 標準 Irodori-TTS WebUI 画面構成
+        <span>起動スクリプト: gradio_app.py (音声クローンモデル用)</span>
+    </div>
+
+    <!-- 1. モデルロード部 -->
+    <div class="card">
+        <div class="ui-order-badge">1. モデルロードエリア</div>
+        
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Checkpoint <span class="original-name">(checkpoint)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-special">必須入力</span>
+                </div>
+            </div>
+            <div class="param-description">
+                ロードするローカルの `.pt` または `.safetensors` チェックポイントを指定、または Hugging Face リポジトリ ID を指定します。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Load Model <span class="original-name">(load_model_btn)</span></span>
+            </div>
+            <div class="param-description">
+                指定したチェックポイントモデルを GPU VRAM にロード・初期展開します。初回ロードには約15〜30秒かかります。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Unload Model <span class="original-name">(clear_cache_btn)</span></span>
+            </div>
+            <div class="param-description">
+                現在 GPU VRAM にロードされているモデルのメモリを完全に解放（アンロード）し、VRAMキャッシュをクリーンアップします。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Model Status <span class="original-name">(clear_cache_msg)</span></span>
+            </div>
+            <div class="param-description">
+                モデルのロード成功ステータス、または解放状態を示すステータス出力表示枠です（編集不可）。
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. デバイス＆精度設定部 -->
+    <div class="card">
+        <div class="ui-order-badge">2. デバイス＆精度設定エリア</div>
+        
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Model Device <span class="original-name">(model_device)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: cuda</span>
+                </div>
+            </div>
+            <div class="param-description">
+                TTSモデル（RF-DiT）本体の推論計算処理を行うデバイスを指定します（`cuda`, `cpu` 等）。
+            </div>
+            <div class="visual-dropdown">
+                <span class="dropdown-option selected">cuda</span>
+                <span class="dropdown-option">cpu</span>
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Model Precision <span class="original-name">(model_precision)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: fp32</span>
+                </div>
+            </div>
+            <div class="param-description">
+                モデル計算時の演算精度を指定します。CUDA 推論環境において、`bf16` は対応するGPU（RTX 30世代以降など）でメモリ使用量を削減し、推論処理を大幅に高速化できます。CPUでは `fp32` が推奨されます。
+            </div>
+            <div class="visual-dropdown">
+                <span class="dropdown-option selected">fp32</span>
+                <span class="dropdown-option">bf16</span>
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Codec Device <span class="original-name">(codec_device)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: cuda</span>
+                </div>
+            </div>
+            <div class="param-description">
+                DACVAEコーデック（参照音声のエンコードおよびLatentから音声波形へのデコード）を実行する計算デバイスを指定します。
+            </div>
+            <div class="visual-dropdown">
+                <span class="dropdown-option selected">cuda</span>
+                <span class="dropdown-option">cpu</span>
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Codec Precision <span class="original-name">(codec_precision)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: fp32</span>
+                </div>
+            </div>
+            <div class="param-description">
+                コーデックの計算精度を `fp32` または `bf16` から指定します。
+            </div>
+            <div class="visual-dropdown">
+                <span class="dropdown-option selected">fp32</span>
+                <span class="dropdown-option">bf16</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. テキスト入力部 -->
+    <div class="card">
+        <div class="ui-order-badge">3. テキスト入力エリア</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Text <span class="original-name">(text)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-special">必須入力</span>
+                </div>
+            </div>
+            <div class="param-description">
+                音声合成させたい日本語のテキスト文章を指定します。チェックポイントのテキストトークナイザーによりトークン化されて処理されます。
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. 参照音声部 -->
+    <div class="card">
+        <div class="ui-order-badge">4. 参照音声指定エリア</div>
+        
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Reference Audio <span class="original-name">(ref_wav)</span></span>
+            </div>
+            <div class="param-description">
+                話者・スタイルのクローニングのソースとなる参照音声（WAV/MP3等）をアップロードします。BGMやノイズ、複数話者の声が混入していない、3秒〜10秒程度のクリーンなスタジオ録音を強く推奨します。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">No Reference <span class="original-name">(no_ref)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: False (OFF)</span>
+                </div>
+            </div>
+            <div class="param-description">
+                この項目を有効化（True）に設定すると、アップロードした参照音声を完全に無視して、モデル内蔵の標準声質で音声の合成を実行します。
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. 拡散時間スケジュール部 -->
+    <div class="card">
+        <div class="ui-order-badge">5. 拡散時間スケジュール設定エリア</div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Time Schedule <span class="original-name">(t_schedule_mode)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: linear</span>
+                </div>
+            </div>
+            <div class="param-description">
+                RF Euler サンプリング時のタイムステップスケジュールを指定します。通常は `linear`（線形）を使用します。`sway` に変更すると Sway サンプリングが有効になります。
+            </div>
+            <div class="visual-dropdown">
+                <span class="dropdown-option selected">linear</span>
+                <span class="dropdown-option">sway</span>
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Sway Coeff <span class="original-name">(sway_coeff)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: -1.0</span>
+                    <span class="meta-tag tag-range">-1.0 〜 1.5</span>
+                </div>
+            </div>
+            <div class="param-description">
+                Swayサンプリング適用時の係数です。負の値を指定すると、ノイズ側により多くのステップスケジュール解像度を割り当てます。
+            </div>
+            <div class="visual-bar">
+                <div class="visual-fill" style="width: 0%;"></div>
+                <div class="visual-pointer" style="left: 0%;"></div>
+            </div>
+            <div class="visual-labels">
+                <span>-1.0 (ノイズ寄りに解像度割当)</span>
+                <span>0.0</span>
+                <span>1.5</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. 品質・時間・話速部 -->
+    <div class="card">
+        <div class="ui-order-badge">6. 品質・時間・話速コントロールエリア</div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Num Steps <span class="original-name">(num_steps)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 40</span>
+                    <span class="meta-tag tag-range">1 〜 120</span>
+                </div>
+            </div>
+            <div class="param-description">
+                ノイズから音声波形を算出する Euler 積分ステップ数です。数値を増やすほど処理は低速になりますが安定性が向上します。通常は 30〜50 が最適な品質のバランスです。
+            </div>
+            <div class="visual-bar">
+                <div class="visual-fill" style="width: 33.3%;"></div>
+                <div class="visual-pointer" style="left: 33.3%;"></div>
+            </div>
+            <div class="visual-labels">
+                <span>1</span>
+                <span>40 (推奨標準)</span>
+                <span>120</span>
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Num Candidates <span class="original-name">(num_candidates)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 1</span>
+                </div>
+            </div>
+            <div class="param-description">
+                1回のリクエストに対して同時に生成する音声の候補数です。複数生成する場合、VRAMの空き容量にご注意ください。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Seed <span class="original-name">(seed_raw)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 空白 (ランダム)</span>
+                </div>
+            </div>
+            <div class="param-description">
+                サンプリングの乱数シード値です。数値を固定することで、まったく同一の抑揚・声調で音声を再現（再現性確認）することが可能になります。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Seconds <span class="original-name">(seconds_raw)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 空白 (自動予測)</span>
+                </div>
+            </div>
+            <div class="param-description">
+                生成音声の長さを手動で指定（秒数）します。v3以降のモデルでは、ここを空白のままにしておくことで、組み込まれた duration predictor (発話時間予測器) がテキストから最適な長さを自動推定します。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Duration Scale <span class="original-name">(duration_scale)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 1.0</span>
+                    <span class="meta-tag tag-range">0.5 〜 1.5</span>
+                </div>
+            </div>
+            <div class="param-description">
+                自動時間予測機能が使用されている際、予測された発話時間にこのスケール値を乗算します。`1.0` より大きいと遅口になり、`1.0` 未満を指定すると早口の音声にスケーリングされます。
+            </div>
+            <div class="visual-bar">
+                <div class="visual-fill" style="width: 50%;"></div>
+                <div class="visual-pointer" style="left: 50%;"></div>
+            </div>
+            <div class="visual-labels">
+                <span>0.5 (早口)</span>
+                <span>1.0 (等倍標準)</span>
+                <span>1.5 (遅口)</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 7. CFG ガイダンス調整部 -->
+    <div class="card">
+        <div class="ui-order-badge">7. CFG ガイダンス調整エリア</div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">CFG Guidance Mode <span class="original-name">(cfg_guidance_mode)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: independent</span>
+                </div>
+            </div>
+            <div class="param-description">
+                Classifier-Free Guidance (CFG) の適用ロジックを指定します。通常は Text CFG、Speaker CFG を個別に分離して適用する `independent`（独立）を選択します。
+            </div>
+            <div class="visual-dropdown">
+                <span class="dropdown-option selected">independent</span>
+                <span class="dropdown-option">joint</span>
+                <span class="dropdown-option">alternating</span>
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">CFG Scale Text <span class="original-name">(cfg_scale_text)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 3.0</span>
+                    <span class="meta-tag tag-range">0.0 〜 10.0</span>
+                </div>
+            </div>
+            <div class="param-description">
+                入力したテキストの指示内容にどれだけ忠実に従わせるかの強度（Text Guidance）です。数値を上げるとハッキリ発音するようになりますが、高すぎると音声品質の劣化を招きます。
+            </div>
+            <div class="visual-bar">
+                <div class="visual-fill" style="width: 30%;"></div>
+                <div class="visual-pointer" style="left: 30%;"></div>
+            </div>
+            <div class="visual-labels">
+                <span>0.0</span>
+                <span>3.0 (推奨標準)</span>
+                <span>10.0 (強 / 音歪みのリスク)</span>
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">CFG Scale Speaker <span class="original-name">(cfg_scale_speaker)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 5.0</span>
+                    <span class="meta-tag tag-range">0.0 〜 10.0</span>
+                </div>
+            </div>
+            <div class="param-description">
+                参照音声を指定した際、どれだけ参照声質に強く強制的に近づけるかの強度です。高すぎると不自然になります。
+            </div>
+            <div class="visual-bar">
+                <div class="visual-fill" style="width: 50%;"></div>
+                <div class="visual-pointer" style="left: 50%;"></div>
+            </div>
+            <div class="visual-labels">
+                <span>0.0</span>
+                <span>5.0 (推奨標準)</span>
+                <span>10.0</span>
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">CFG Scale Override <span class="original-name">(cfg_scale_raw)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 空白</span>
+                </div>
+            </div>
+            <div class="param-description">
+                非推奨（Deprecated）の全CFGスケールの一括上書き設定欄です。通常は空白のままにし、個別の CFG Scale 項目を使用してください。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">CFG Min t <span class="original-name">(cfg_min_t)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 0.5</span>
+                </div>
+            </div>
+            <div class="param-description">
+                CFGを有効にするタイムステップの下限閾値です。この値より小さい時間ステップ（生成プロセスの後半）ではCFGを無効にし、音声の自然な詳細品質を保護します。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">CFG Max t <span class="original-name">(cfg_max_t)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 1.0</span>
+                </div>
+            </div>
+            <div class="param-description">
+                CFGを有効にするタイムステップの上限閾値です。通常は `1.0`（生成の初期状態から適用）に設定します。
+            </div>
+        </div>
+    </div>
+
+    <!-- 8. 詳細・実験的パラメータ部 -->
+    <div class="card">
+        <div class="ui-order-badge">8. 詳細 ＆ 実験的パラメータエリア</div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Context KV Cache <span class="original-name">(context_kv_cache)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: True (ON)</span>
+                </div>
+            </div>
+            <div class="param-description">
+                テキスト、話者、およびキャプションの K/V (Key/Value) 射影計算をキャッシュし、2回目以降の推論処理を数倍高速化するスイッチです。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Speaker KV Scale <span class="original-name">(speaker_kv_scale_raw)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 空白</span>
+                </div>
+            </div>
+            <div class="param-description">
+                実験的な話者類似度強化コントロールです。話者コンテキスト K/V 射影に追加で掛けるスケーリング値（例: `1.2` 等）を指定し、参照話者との酷似性を強制的に高めます。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Speaker KV Min t <span class="original-name">(speaker_kv_min_t_raw)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 空白 (内部 0.9 適用)</span>
+                </div>
+            </div>
+            <div class="param-description">
+                上記の Speaker KV Scale を適用するタイムステップの境界値です。通常は `t >= 0.9` （初期サンプリング時のみ）適用されます。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Speaker KV Max Layers <span class="original-name">(speaker_kv_max_layers_raw)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 空白</span>
+                </div>
+            </div>
+            <div class="param-description">
+                Speaker KV スケーリングを適用する拡散層（Diffusion Layers）の上限数制限です。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Truncation Factor <span class="original-name">(truncation_factor_raw)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 空白</span>
+                </div>
+            </div>
+            <div class="param-description">
+                サンプリングを開始する前の初期ガウスノイズを縮小スケーリングする係数です（例: `0.8` など）。声質のバリエーション（多様性）は減少しますが、生成結果の品質が安定しやすくなります。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Rescale k <span class="original-name">(rescale_k_raw)</span> / Rescale Sigma <span class="original-name">(rescale_sigma_raw)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 空白</span>
+                </div>
+            </div>
+            <div class="param-description">
+                時間スコアのリスケール定数です。調整する際は両方の値をセットで指定する必要があります。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">LoRA Adapter Directory <span class="original-name">(lora_adapter_raw)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-default">デフォルト: 空白</span>
+                </div>
+            </div>
+            <div class="param-description">
+                推論時に動的にロードして適用したい PEFT LoRA アダプタフォルダの絶対パスを指定します。
+            </div>
+        </div>
+    </div>
+
+    <!-- 9. 実行＆出力ログ・タイミング -->
+    <div class="card">
+        <div class="ui-order-badge">9. 実行 ＆ 各種出力プレイヤー</div>
+        
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Generate / Synthesize <span class="original-name">(generate_btn)</span></span>
+            </div>
+            <div class="param-description">
+                設定したすべてのパラメータを読み込み、音声合成処理を開始するトリガー実行ボタンです。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Run Log <span class="original-name">(out_log)</span></span>
+            </div>
+            <div class="param-description">
+                実行時にモデル内で出力された警告やステータスの詳細なシステムログ文字列が表示されるテキストボックスです（8行表示）。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Timing <span class="original-name">(out_timing)</span></span>
+            </div>
+            <div class="param-description">
+                推論にかかった各ステージごとの処理時間（Timing breakdowns）の測定値が表示されるテキストボックスです。
+            </div>
+        </div>
+    </div>
+
+    <!-- ====================================================================================
+         SECTION 2: VoiceDesign-TTS WebUI
+         ==================================================================================== -->
+    <div class="page-section-title">
+        💖 2. VoiceDesign-TTS WebUI 画面構成
+        <span>起動スクリプト: gradio_app_voicedesign.py (声質プロンプト生成モデル用)</span>
+    </div>
+
+    <!-- 1. モデルロード部 -->
+    <div class="card">
+        <div class="ui-order-badge">1. モデルロードエリア</div>
+        
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Checkpoint <span class="original-name">(checkpoint)</span></span>
+            </div>
+            <div class="param-description">
+                VoiceDesign用のチェックポイント（`irodori_tts_600m_v3_voicedesign.safetensors`）のローカルパスまたは Hugging Face レポジトリIDを指定します。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Load Model / Unload Model / Model Status</span>
+            </div>
+            <div class="param-description">
+                モデルのロード、アンロード（メモリ解放）、およびステータス確認を行うためのコントロールエリアです。
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. デバイス＆精度設定部 -->
+    <div class="card">
+        <div class="ui-order-badge">2. デバイス＆精度設定エリア</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Model Device / Model Precision</span>
+            </div>
+            <div class="param-description">
+                TTSモデルの計算デバイスと演算精度（デフォルト: `fp32`）を設定します。
+            </div>
+        </div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Codec Device / Codec Precision</span>
+            </div>
+            <div class="param-description">
+                DACVAEデコーダーの計算デバイスと演算精度（デフォルト: `fp32`）を設定します。
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. テキスト入力部 -->
+    <div class="card">
+        <div class="ui-order-badge">3. テキスト入力エリア</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Text <span class="original-name">(text)</span></span>
+            </div>
+            <div class="param-description">
+                音声合成させたいセリフ文章を入力します。
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. キャプションプロンプト入力部 -->
+    <div class="card">
+        <div class="ui-order-badge" style="background: linear-gradient(135deg, var(--accent), var(--primary));">4. 声質デザインプロンプトエリア (VoiceDesign専用)</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name" style="color: #f472b6;">Caption / Style Prompt <span class="original-name">(caption)</span></span>
+            </div>
+            <div class="param-description">
+                生成したい話者のキャラクター性、話し方の特徴、年齢層、および音声収録環境の音響特性（部屋の響きやノイズレベルなど）を指示文として記述します。<br>
+                <strong>公式仕様</strong>: VoiceDesignチェックポイントにおいてのみ機能する重要な入力条件です。
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. 参照音声指定部 -->
+    <div class="card">
+        <div class="ui-order-badge">5. 参照音声指定エリア</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Reference Audio Upload / No Reference</span>
+            </div>
+            <div class="param-description">
+                VoiceDesignモデルでも、外部の参照音声（`ref_wav`）をアップロードして声質クローン特徴を適用しつつ、キャプション指示（スタイル）をブレンドして音声生成することができます。純粋に文章指示だけで声を作る場合は、**`No Reference`** を有効（True）にします。
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. 拡散時間スケジュール設定部 -->
+    <div class="card">
+        <div class="ui-order-badge">6. 拡散時間スケジュール設定エリア</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Time Schedule / Sway Coeff</span>
+            </div>
+            <div class="param-description">
+                RF Euler サンプリング時の timestep スケジュール（`linear` または `sway`）とその調整係数です。
+            </div>
+        </div>
+    </div>
+
+    <!-- 7. 品質・時間・話速設定部 -->
+    <div class="card">
+        <div class="ui-order-badge">7. 品質・時間・話速コントロールエリア</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Num Steps / Num Candidates / Seed / Seconds / Duration Scale</span>
+            </div>
+            <div class="param-description">
+                ステップ数（標準40）、生成候補数、乱数シード、発話秒数、話速スケールのコントロールパラメータ群です。
+            </div>
+        </div>
+    </div>
+
+    <!-- 8. CFG ガイダンス調整部（Caption CFG追加） -->
+    <div class="card">
+        <div class="ui-order-badge" style="background: linear-gradient(135deg, var(--accent), var(--primary));">8. ガイダンススケール（CFG）調整エリア (Caption CFG追加)</div>
+        
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name" style="color: #f472b6;">CFG Scale Caption <span class="original-name">(cfg_scale_caption)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-special">VoiceDesign専用</span>
+                    <span class="meta-tag tag-default">デフォルト: 4.0</span>
+                    <span class="meta-tag tag-range">0.0 〜 10.0</span>
+                </div>
+            </div>
+            <div class="param-description">
+                入力した「声質指示（キャプション）」のテキストにどれだけ強く声を強制して近づけるかの強度です。高すぎると音声品質に歪みや破綻が生じます。
+            </div>
+            <div class="visual-bar">
+                <div class="visual-fill" style="width: 40%; background: linear-gradient(90deg, var(--accent), var(--primary));"></div>
+                <div class="visual-pointer" style="left: 40%; border-color: var(--accent); box-shadow: 0 0 10px var(--accent-glow);"></div>
+            </div>
+            <div class="visual-labels">
+                <span>0.0 (無視)</span>
+                <span>4.0 (推奨標準)</span>
+                <span>10.0 (破綻)</span>
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">CFG Guidance Mode / CFG Scale Text / CFG Scale Speaker / CFG Scale Override / CFG Min t / CFG Max t</span>
+            </div>
+            <div class="param-description">
+                各入力条件のガイダンス適用ロジックおよび強度（Text / Speaker）、およびCFGが適用される時間ステップ閾値の設定項目です。
+            </div>
+        </div>
+    </div>
+
+    <!-- 9. 詳細・実験的パラメータ部（トークン制限追加） -->
+    <div class="card">
+        <div class="ui-order-badge">9. 詳細 ＆ 実験的パラメータエリア (トークン制限追加)</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Max Text Len <span class="original-name">(max_text_len_raw)</span></span>
+            </div>
+            <div class="param-description">
+                入力テキストトークンの最大長です。これを超える長さのテキストは切り詰められます。通常は空白（モデルメタデータ設定を継承、または 256）に設定されます。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name" style="color: #f472b6;">Max Caption Len <span class="original-name">(max_caption_len_raw)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-special">VoiceDesign専用</span>
+                </div>
+            </div>
+            <div class="param-description">
+                入力声質キャプションプロンプトのトークン最大長制限値です。通常は空白（モデルメタデータ設定を継承）にします。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Context KV Cache / Speaker KV Scale / Speaker KV Min t / Speaker KV Max Layers / Truncation Factor / Rescale k / Rescale Sigma / LoRA Adapter</span>
+            </div>
+            <div class="param-description">
+                モデルの推論を制御するキャッシュスイッチ、話者再現性向上スケーリング（K/V）、初期ノイズスケーリング、および LoRA アダプター設定項目群です。
+            </div>
+        </div>
+    </div>
+
+    <!-- 10. 実行＆出力ログ・タイミング -->
+    <div class="card">
+        <div class="ui-order-badge">10. 実行 ＆ 各種出力プレイヤー</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Generate / Run Log / Timing / Audio Player</span>
+            </div>
+            <div class="param-description">
+                音声合成ボタンと、実行状況を示すシステムログ、推論詳細計測値、および生成した音声ファイルを試聴・保存するプレイヤー項目です。
+            </div>
+        </div>
+    </div>
+
+    <!-- ====================================================================================
+         SECTION 3: EMOJI ANNOTATIONS
+         ==================================================================================== -->
+    <section class="emoji-section">
+        <div class="section-title">🎭 絵文字アノテーション（両UI共通：感情・抑揚・音響制御コード）</div>
+        <p class="subtitle" style="text-align: left; margin-bottom: 1.5rem;">合成テキストの中に以下の絵文字を埋め込むだけで、生成される音声に感情や呼吸音、部屋の反響効果（リバーブ）を直接演出することができます。<strong>同じ絵文字を複数並べることで、その効果を強めることができます（例: 「うわぁぁぁ😭😭😭」と並べると、泣き・悲しみの表現が大幅に強調されます）。</strong></p>
+        
+        <div class="emoji-grid">
+            <div class="emoji-card">
+                <div class="emoji-display">👂</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">耳元 / 囁き</span>
+                    <span class="emoji-desc">耳元で囁くような近接した声</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">😮‍💨</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">溜息 / 吐息</span>
+                    <span class="emoji-desc">溜息や眠そうな吐息を挿入</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">⏸️</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">間 / 一時停止</span>
+                    <span class="emoji-desc">発話の間に一定の無音時間を確保</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">🤭</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">くすくす笑い</span>
+                    <span class="emoji-desc">含み笑いや笑いを含んだ喋り</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">🥵</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">喘ぎ / 唸り</span>
+                    <span class="emoji-desc">息が荒い様子や、うめき声の演出</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">📢</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">リバーブ / エコー</span>
+                    <span class="emoji-desc">部屋全体の反響や響きを追加</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">😏</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">甘え / からかい</span>
+                    <span class="emoji-desc">からかうような口調や、甘えた声</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">🥺</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">自信なさげ / 震え</span>
+                    <span class="emoji-desc">自信がなく、おずおずとした震え声</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">🌬️</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">激しい息遣い</span>
+                    <span class="emoji-desc">息切れや意図的な呼吸音の付加</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">😮</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">息をのむ</span>
+                    <span class="emoji-desc">ハッと息をのみ、緊張感を出す</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">👅</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">咀嚼 / 水音</span>
+                    <span class="emoji-desc">咀嚼音や舐めるような水音</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">💋</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">リップノイズ</span>
+                    <span class="emoji-desc">唇が離れる際の特徴的な吸音</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">🫶</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">優しさ</span>
+                    <span class="emoji-desc">慈愛に満ちた、極めて優しい声調</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">😭</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">泣き / 嗚咽</span>
+                    <span class="emoji-desc">悲しみ、嗚咽交じりの泣き声</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">😱</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">悲鳴 / 絶叫</span>
+                    <span class="emoji-desc">叫び声や極度の恐れを乗せた絶叫</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">😪</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">眠気 / 気だるさ</span>
+                    <span class="emoji-desc">眠そうで力が入らない気だるい喋り</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">⏩</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">早口</span>
+                    <span class="emoji-desc">急いでまくしたてるような発話</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">📞</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">電話音声</span>
+                    <span class="emoji-desc">スピーカーや電話を通した籠もり音</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">🐢</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">ゆっくり</span>
+                    <span class="emoji-desc">1語1語を慎重に遅く喋る効果</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">🥤</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">唾をのむ音</span>
+                    <span class="emoji-desc">ゴクリと唾を飲み込むノイズ</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">🤧</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">咳・くしゃみ</span>
+                    <span class="emoji-desc">咳払い、鼻すすり、くしゃみの追加</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">😒</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">舌打ち</span>
+                    <span class="emoji-desc">不満げな舌打ちノイズの挿入</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">😰</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">緊張 / 動揺</span>
+                    <span class="emoji-desc">どもりや、慌てて震えるような発話</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">😆</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">喜び</span>
+                    <span class="emoji-desc">明るく弾んだ、喜びが溢れる声</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">😠</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">怒り / 拗ね</span>
+                    <span class="emoji-desc">怒気を含んだ声、または拗ねた発話</span>
+                </div>
+            </div>
+            <div class="emoji-card">
+                <div class="emoji-display">😲</div>
+                <div class="emoji-info">
+                    <span class="emoji-title">驚き</span>
+                    <span class="emoji-desc">驚嘆したイントネーション</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 読み上げ向上テクニック -->
+    <div class="guide-tips-grid">
+        <div class="tips-card">
+            <div class="section-title">💡 読み上げ精度と音質向上のテクニック</div>
+            <ul class="tips-list">
+                <li><strong>漢字の誤読を避ける（ひらがな化）</strong><br>特殊な読みをする固有名詞や漢字の送り仮名は、あらかじめ「ひらがな」や「カタカナ」に書き換えて入力すると、イントネーションと発音の明瞭度を向上させます。</li>
+                <li><strong>句読点（、。）による自動ポーズ</strong><br>入力テキスト内の読点「、」や句点「。」の位置を調整することで、AIは自然な息継ぎの間（ポーズ）を自動で計算して挿入します。長文は適度に区切ることが品質維持の秘訣です。</li>
+            </ul>
+        </div>
+        <div class="tips-card">
+            <div class="section-title">🎤 クローン再現度を最大化するリファレンス音声の要件</div>
+            <ul class="tips-list">
+                <li><strong>理想的な長さは3秒〜10秒程度</strong><br>短すぎると特徴の学習が不足し、長すぎると不要な環境ノイズを取り込むリスクが増します。5秒前後のクリアな発話が最も安定した音声クローンを提供します。</li>
+                <li><strong>バックグラウンドノイズやBGMの完全な排除</strong><br>参照音声にBGM、空調音、マイクのホワイトノイズ、他人の声が混ざっていると、拡散モデルはそれらも「声の固有の特徴」として忠実に再現しようとするため、生成音が著しく劣化します。スタジオ録音等の極力クリーンな音源を使用してください。</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- フッター -->
+    <footer>
+        <p>© 2026 Irodori-TTSローカル導入検証プロジェクト - Dドライブ独立検証環境</p>
+        <p style="margin-top: 0.5rem; opacity: 0.6;">※本ドキュメントは公式の公開ドキュメント（README.md / EMOJI_ANNOTATIONS.md / docs/parameters.md）の物理データに基づいて正確に作成されました。</p>
+    </footer>
+
+</div>
+
+</body>
+</html>

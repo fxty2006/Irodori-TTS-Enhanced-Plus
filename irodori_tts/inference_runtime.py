@@ -176,6 +176,9 @@ def find_flattening_point(
     return total_steps
 
 
+
+
+
 @dataclass(frozen=True)
 class RuntimeKey:
     checkpoint: str
@@ -232,6 +235,7 @@ class SamplingRequest:
     tail_window_size: int = 20
     tail_std_threshold: float = 0.05
     tail_mean_threshold: float = 0.1
+    tail_margin_frames: int = 10
     lora_adapter: str | None = None
 
 
@@ -1175,7 +1179,14 @@ class InferenceRuntime:
                         )
                         if flattening_samples > 0:
                             max_samples = min(max_samples, flattening_samples)
-                    trimmed_audios.append(audio_i[:, :max_samples])
+                    audio_clipped = audio_i[:, :max_samples]
+                    # 語尾フェードアウト: tail_margin_frames > 0 のとき末尾に線形フェード適用
+                    fade_samples = int(getattr(req, "tail_margin_frames", 0)) * int(self.codec.model.hop_length)
+                    if fade_samples > 0 and audio_clipped.shape[-1] > fade_samples:
+                        fade_window = torch.linspace(1.0, 0.0, fade_samples, device=audio_clipped.device, dtype=audio_clipped.dtype)
+                        audio_clipped = audio_clipped.clone()
+                        audio_clipped[:, -fade_samples:] = audio_clipped[:, -fade_samples:] * fade_window
+                    trimmed_audios.append(audio_clipped)
             else:
                 for i in range(num_candidates):
                     audio_i = self.codec.decode_latent(z[i : i + 1]).cpu()[0]
@@ -1192,7 +1203,14 @@ class InferenceRuntime:
                         )
                         if flattening_samples > 0:
                             max_samples = min(max_samples, flattening_samples)
-                    trimmed_audios.append(audio_i[:, :max_samples])
+                    audio_clipped = audio_i[:, :max_samples]
+                    # 語尾フェードアウト: tail_margin_frames > 0 のとき末尾に線形フェード適用
+                    fade_samples = int(getattr(req, "tail_margin_frames", 0)) * int(self.codec.model.hop_length)
+                    if fade_samples > 0 and audio_clipped.shape[-1] > fade_samples:
+                        fade_window = torch.linspace(1.0, 0.0, fade_samples, device=audio_clipped.device, dtype=audio_clipped.dtype)
+                        audio_clipped = audio_clipped.clone()
+                        audio_clipped[:, -fade_samples:] = audio_clipped[:, -fade_samples:] * fade_window
+                    trimmed_audios.append(audio_clipped)
             stage_sec = _measure_end(self.model_device, t0, self.codec_device)
             stage_timings.append(("decode_latent", stage_sec))
             _log(f"[runtime] decode_latent ({decode_mode}): {stage_sec * 1000.0:.1f} ms")
