@@ -10,6 +10,7 @@
 |---|---|---|---|
 | **作者 / 開発者** | Aratako 氏 | 有志コミュニティ非公式スクリプト | **fxty2006 (CharanPoran)** |
 | **スクリプト名** | `gradio_app.py` | `gradio_app_enhance.py` (初期) | `gradio_app_enhance.py` (最新改修版) |
+| **対象モデル** | v3/v4-Small (単一/統合モデル) | v3モデル中心 | **v3 / v4-Small および互換モデル** |
 | **テキスト入力** | 1行単一テキスト | 複数行一括連続生成 | 複数行一括連続生成 |
 | **音声結合 (Merge)** | なし | あり (基本結合) | **あり (前後・行間無音秒数をミリ秒制御)** |
 | **音質・ノイズ対策** | なし | なし | **語尾フェードアウト (ブツ切り防止)**<br>**振幅トリミング (閾値 & マージンms)** |
@@ -17,6 +18,14 @@
 | **設定永続化** | なし (起動毎リセット) | なし | **`irodori_config.json` への自動保存・復元** |
 | **フォルダ選択** | パス手動入力 | パス手動入力 | **Windows GUI フォルダ選択ダイアログ** |
 | **UIデザイン** | Gradio標準テーマ | Gradio標準テーマ | **カード型枠組み・スレートヘッダー帯**<br>**ダークモード / ライトモード完全両対応** |
+
+---
+
+## 本家 (Aratako/Irodori-TTS) の最新動向と関連プロジェクト
+
+Web公式情報（[Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS)）の最新データです。
+- **本家最新コードベース**: v4-Small（BaseとVoiceDesignが統合された 3-branch conditioning モデル）。過去の v1, v2, v3 チェックポイントとも後方互換。
+- **APIサーバー版**: OpenAI互換APIを提供する公式サーバーリポジトリ [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server) が公開されています。
 
 ---
 
