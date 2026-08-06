@@ -36,58 +36,44 @@ Web公式情報（[Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS)�
 
 ---
 
-## 他環境・他人のPCでの動作について
+## 他環境での動作・独立運用について (Portability & Execution Environment)
 
-本WebUIは、配布先・他人のPCでも問題なく動作するように設計されています。
+本WebUIは、異なる実行環境や第三者のPC環境においても完全に独立して安全に動作するように設計されています。
 
-1. **Gemini API を使う場合**:
-   使う人自身が [Google AI Studio](https://aistudio.google.com/) で無料の自分用 API キーを発行し、`irodori_config.json` に設定することで動作します。
-2. **Ollama (ローカルLLM) を使う場合**:
-   使う人のPCに Ollama をインストールすれば、外部APIなしで完全に独立動作します。相手のPCのGPUスペックに合わせて、ドロップダウンから好きなローカルモデルを選択可能です。
-3. **LLMを使わない場合**:
-   Gemini や Ollama がなくても、**Irodori-TTS（音声合成そのもの）は100%完全動作します。** WebUI上の感情絵文字パレットボタン（ワンタップ挿入）を使えば、手動で感情をコントロール可能です。
-
----
-
-## 事前準備 (Prerequisites)
-
-### 1. モデル重みについて
-初回起動時に HuggingFace (`Aratako/Irodori-TTS-500M-v3` 等) から自動取得されます。
-
-### 2. 参照音声 (Reference Audio) の用意
-声質複製用の clean な `.wav` または `.mp3` 音声ファイルをご用意ください。
-
-### 3. 感情制御LLMの事前準備 (選択式)
-- **パターンA: Gemini API を使用する場合 (推奨・軽量)**
-  `irodori_config.json` の `"gemini_api_key"` にご自身の API キーを設定してください。
-- **パターンB: Ollama (ローカルLLM) を使用する場合**
-  1. [Ollama公式サイト](https://ollama.com/) より Ollama をインストールし、起動しておきます。
-  2. 使用したいモデルをダウンロードします:
-     ```bash
-     ollama pull hf.co/mradermacher/gemma-4-31B-it-abliterated-GGUF:Q4_K_M
-     ```
-  3. WebUIのラジオボタンで `Ollama (Local)` を選択すると、ローカルモデル一覧が自動取得されます。
+1. **Gemini API を使用する場合**:
+   利用者が [Google AI Studio](https://aistudio.google.com/) で無料の自分用 API キーを発行し、`irodori_config.json`（またはUI上）に設定することで動作します。
+2. **Ollama (ローカルLLM) を使用する場合**:
+   利用者の環境に Ollama を導入すれば、外部APIとの通信なしで完全ローカル独立動作します。グラフィックボードのVRAM容量に合わせて、UIドロップダウンからインストール済みモデルを選択可能です。
+3. **LLMを使用しない場合**:
+   Gemini や Ollama などのLLM環境がなくても、**Irodori-TTS（音声合成エンジン本体）は100%完全動作します。** WebUI上の感情絵文字パレットボタン（ワンタップ挿入）を使用することで、手動で感情表現をコントロール可能です。
 
 ---
 
-## セットアップ手順
+## セットアップ手順 (Prerequisites & Installation)
 
 1. **設定ファイルの準備**:
-   `irodori_config.json.example` をコピーして `irodori_config.json` を作成し、必要に応じて編集します。
+   見本ファイル `irodori_config.json.example` をコピーして `irodori_config.json` を作成し、必要に応じて設定を編集します。
    ```bash
    copy irodori_config.json.example irodori_config.json
    ```
+
 2. **依存ライブラリのインストール**:
+   高速パッケージマネージャー `uv` を使用して依存関係を一括同期します（CUDA 12.8 対応 PyTorch を含む）。
    ```bash
    uv sync --extra cu128
    ```
+   > **※環境の完全な安全性の保証:**  
+   > `uv sync` によるライブラリインストールは、本プロジェクトフォルダ内の**独立した仮想環境 (`.venv`) 内でのみ完結**します。利用者の PC 本体のシステム環境や、他の Python プロジェクト環境に影響を与えることは物理的に一切ありません。
+   > (※`uv` を使用しない場合は、既存の仮想環境にて `pip install -r requirements.txt` でのセットアップも可能です。)
 
 ---
 
 ## 使い方ガイド (Usage)
 
-1. `run_irodori_webui_enhance.bat` をダブルクリックして起動します。
-2. ブラウザで `http://127.0.0.1:7860` を開きます。
+1. **WebUI の起動**:
+   `run_irodori_webui_enhance.bat` をダブルクリックして起動します。
+2. **ブラウザでのアクセス**:
+   起動バッチを実行すると、サーバーの初期化完了後に**ブラウザが自動的に立ち上がり WebUI が開きます**。（※自動で開かない場合は、ブラウザで `http://127.0.0.1:7860` を開いてください。）
 3. **推奨パラメータ設定値ガイド**:
    - **トリム閾値**: `0.001` (ノイズ部分のみをカット)
    - **トリムマージン**: `20 ms` (発音の頭切れを防止する安全余白)
