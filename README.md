@@ -1,117 +1,117 @@
-# Irodori-TTS Enhance (fxty2006 拡張開発牁Ev0.1.0-enhance)
+# Irodori-TTS Enhance (fxty2006 諡｡蠑ｵ髢狗匱迚・v0.1.0-enhance)
 
-本リポジトリは、[Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS)�E�本家�E�およ�E有志による褁E��行対応派生スクリプト�E�第一世代エンハンス版）をベ�Eスに、E��質ノイズ対策�ELLM感情絵斁E��アシスト�EUIチE��イン刷新を行っぁE[fxty2006 (CharanPoran)](https://github.com/fxty2006) による拡張開発牁E**`v0.1.0-enhance (Dev-Build)`** です、E
+譛ｬ繝ｪ繝昴ず繝医Μ縺ｯ縲ーAratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS)・域悽螳ｶ・峨♀繧医・譛牙ｿ励↓繧医ｋ隍・焚陦悟ｯｾ蠢懈ｴｾ逕溘せ繧ｯ繝ｪ繝励ヨ・育ｬｬ荳荳紋ｻ｣繧ｨ繝ｳ繝上Φ繧ｹ迚茨ｼ峨ｒ繝吶・繧ｹ縺ｫ縲・浹雉ｪ繝弱う繧ｺ蟇ｾ遲悶・LLM諢滓ュ邨ｵ譁・ｭ励い繧ｷ繧ｹ繝医・UI繝・じ繧､繝ｳ蛻ｷ譁ｰ繧定｡後▲縺・[fxty2006 (CharanPoran)](https://github.com/fxty2006) 縺ｫ繧医ｋ諡｡蠑ｵ髢狗匱迚・**`v0.1.0-enhance (Dev-Build)`** 縺ｧ縺吶・
 
 ---
 
-## 3つの系譜と機�E比輁E�� (3 Versions Comparison)
+## 3縺､縺ｮ邉ｻ隴懊→讖溯・豈碑ｼ・｡ｨ (3 Versions Comparison)
 
-| 機�E・仕槁E| ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス牁E| ③ 当�E魔改造牁E(fxty2006 `v0.1.0-enhance`) |
+| 讖溯・繝ｻ莉墓ｧ・| 竭 譛ｬ螳ｶ (Aratako/Irodori-TTS) | 竭｡ 隨ｬ荳荳紋ｻ｣繧ｨ繝ｳ繝上Φ繧ｹ迚・| 竭｢ 蠖薙・鬲疲隼騾迚・(fxty2006 `v0.1.0-enhance`) |
 |---|---|---|---|
-| **作老E/ 開発老E* | Aratako 氁E| 有志コミュニティ非�E式スクリプト | **fxty2006 (CharanPoran)** |
-| **スクリプト吁E* | `gradio_app.py` | `gradio_app_enhance.py` (初期) | `gradio_app_enhance.py` (最新改修牁E |
-| **対象モチE��** | v3/v4-Small (単一/統合モチE��) | v3モチE��中忁E| **v3 / v4-Small および互換モチE��** |
-| **チE��スト�E劁E* | 1行単一チE��スチE| 褁E��行一括連続生戁E| 褁E��行一括連続生戁E|
-| **音声結合 (Merge)** | なぁE| あり (基本結合) | **あり (前後�E行間無音秒数をミリ秒制御)** |
-| **音質・ノイズ対筁E* | なぁE| なぁE| **語尾フェードアウチE(ブツ刁E��防止)**<br>**振幁E��リミング (閾値 & マ�Eジンms)** |
-| **LLM感情絵斁E��E* | なぁE| Gemini 2.5 Flash のみ | **Gemini API & Ollama (Local) 両対忁E*<br>**ワンタチE�E感情絵斁E��パレチE��UI** |
-| **設定永続化** | なぁE(起動毎リセチE��) | なぁE| **`irodori_config.json` への自動保存�E復允E* |
-| **フォルダ選抁E* | パス手動入劁E| パス手動入劁E| **Windows GUI フォルダ選択ダイアログ** |
-| **UIチE��イン** | Gradio標準テーチE| Gradio標準テーチE| **カード型枠絁E��・スレート�EチE��ー帯**<br>**ダークモーチE/ ライトモード完�E両対忁E* |
+| **菴懆・/ 髢狗匱閠・* | Aratako 豌・| 譛牙ｿ励さ繝溘Η繝九ユ繧｣髱槫・蠑上せ繧ｯ繝ｪ繝励ヨ | **fxty2006 (CharanPoran)** |
+| **繧ｹ繧ｯ繝ｪ繝励ヨ蜷・* | `gradio_app.py` | `gradio_app_enhance.py` (蛻晄悄) | `gradio_app_enhance.py` (譛譁ｰ謾ｹ菫ｮ迚・ |
+| **蟇ｾ雎｡繝｢繝・Ν** | v3/v4-Small (蜊倅ｸ/邨ｱ蜷医Δ繝・Ν) | v3繝｢繝・Ν荳ｭ蠢・| **v3 / v4-Small 縺翫ｈ縺ｳ莠呈鋤繝｢繝・Ν** |
+| **繝・く繧ｹ繝亥・蜉・* | 1陦悟腰荳繝・く繧ｹ繝・| 隍・焚陦御ｸ諡ｬ騾｣邯夂函謌・| 隍・焚陦御ｸ諡ｬ騾｣邯夂函謌・|
+| **髻ｳ螢ｰ邨仙粋 (Merge)** | 縺ｪ縺・| 縺ゅｊ (蝓ｺ譛ｬ邨仙粋) | **縺ゅｊ (蜑榊ｾ後・陦碁俣辟｡髻ｳ遘呈焚繧偵Α繝ｪ遘貞宛蠕｡)** |
+| **髻ｳ雉ｪ繝ｻ繝弱う繧ｺ蟇ｾ遲・* | 縺ｪ縺・| 縺ｪ縺・| **隱槫ｰｾ繝輔ぉ繝ｼ繝峨い繧ｦ繝・(繝悶ヤ蛻・ｊ髦ｲ豁｢)**<br>**謖ｯ蟷・ヨ繝ｪ繝溘Φ繧ｰ (髢ｾ蛟､ & 繝槭・繧ｸ繝ｳms)** |
+| **LLM諢滓ュ邨ｵ譁・ｭ・* | 縺ｪ縺・| Gemini 2.5 Flash 縺ｮ縺ｿ | **Gemini API & Ollama (Local) 荳｡蟇ｾ蠢・*<br>**繝ｯ繝ｳ繧ｿ繝・・諢滓ュ邨ｵ譁・ｭ励ヱ繝ｬ繝・ヨUI** |
+| **險ｭ螳壽ｰｸ邯壼喧** | 縺ｪ縺・(襍ｷ蜍墓ｯ弱Μ繧ｻ繝・ヨ) | 縺ｪ縺・| **`irodori_config.json` 縺ｸ縺ｮ閾ｪ蜍穂ｿ晏ｭ倥・蠕ｩ蜈・* |
+| **繝輔か繝ｫ繝驕ｸ謚・* | 繝代せ謇句虚蜈･蜉・| 繝代せ謇句虚蜈･蜉・| **Windows GUI 繝輔か繝ｫ繝驕ｸ謚槭ム繧､繧｢繝ｭ繧ｰ** |
+| **UI繝・じ繧､繝ｳ** | Gradio讓呎ｺ悶ユ繝ｼ繝・| Gradio讓呎ｺ悶ユ繝ｼ繝・| **繧ｫ繝ｼ繝牙梛譫邨・∩繝ｻ繧ｹ繝ｬ繝ｼ繝医・繝・ム繝ｼ蟶ｯ**<br>**繝繝ｼ繧ｯ繝｢繝ｼ繝・/ 繝ｩ繧､繝医Δ繝ｼ繝牙ｮ悟・荳｡蟇ｾ蠢・* |
 
 ---
 
-## 本家 (Aratako/Irodori-TTS) の最新動向と関連プロジェクチE
+## 譛ｬ螳ｶ (Aratako/Irodori-TTS) 縺ｮ譛譁ｰ蜍募髄縺ｨ髢｢騾｣繝励Ο繧ｸ繧ｧ繧ｯ繝・
 
-Web公式情報�E�EAratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS)�E��E最新チE�Eタです、E
-- **本家最新コード�Eース**: v4-Small�E�EaseとVoiceDesignが統合された 3-branch conditioning モチE���E�。過去の v1, v2, v3 チェチE��ポイントとも後方互換、E
-- **APIサーバ�E牁E*: OpenAI互換APIを提供する�E式サーバ�Eリポジトリ [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server) が�E開されてぁE��す、E
-
----
-
-## 動作環墁E(System Requirements)
-- **OS**: Windows 10/11 (また�E Linux)
-- **GPU**: NVIDIA GeForce GPU (CUDA 12.8 推奨)
-- **Python**: 3.10 、E3.12 (`uv` また�E標溁E`pip` 環墁E
+Web蜈ｬ蠑乗ュ蝣ｱ・・Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS)・峨・譛譁ｰ繝・・繧ｿ縺ｧ縺吶・
+- **譛ｬ螳ｶ譛譁ｰ繧ｳ繝ｼ繝峨・繝ｼ繧ｹ**: v4-Small・・ase縺ｨVoiceDesign縺檎ｵｱ蜷医＆繧後◆ 3-branch conditioning 繝｢繝・Ν・峨る℃蜴ｻ縺ｮ v1, v2, v3 繝√ぉ繝・け繝昴う繝ｳ繝医→繧ょｾ梧婿莠呈鋤縲・
+- **API繧ｵ繝ｼ繝舌・迚・*: OpenAI莠呈鋤API繧呈署萓帙☆繧句・蠑上し繝ｼ繝舌・繝ｪ繝昴ず繝医Μ [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server) 縺悟・髢九＆繧後※縺・∪縺吶・
 
 ---
 
-## 他環墁E�E他人のPCでの動作につぁE��
-
-本WebUIは、E�E币E�E・他人のPCでも問題なく動作するよぁE��設計されてぁE��す、E
-
-1. **Gemini API を使ぁE��吁E*:
-   使ぁE��自身ぁE[Google AI Studio](https://aistudio.google.com/) で無料�E自刁E�� API キーを発行し、`irodori_config.json` に設定することで動作します、E
-2. **Ollama (ローカルLLM) を使ぁE��吁E*:
-   使ぁE��のPCに Ollama をインスト�Eルすれば、外部APIなしで完�Eに独立動作します。相手�EPCのGPUスペックに合わせて、ドロチE�Eダウンから好きなローカルモチE��を選択可能です、E
-3. **LLMを使わなぁE��吁E*:
-   Gemini めEOllama がなくても、E*Irodori-TTS�E�音声合�Eそ�Eも�E�E��E100%完�E動作します、E* WebUI上�E感情絵斁E��パレチE��ボタン�E�ワンタチE�E挿入�E�を使え�E、手動で感情をコントロール可能です、E
+## 蜍穂ｽ懃腸蠅・(System Requirements)
+- **OS**: Windows 10/11 (縺ｾ縺溘・ Linux)
+- **GPU**: NVIDIA GeForce GPU (CUDA 12.8 謗ｨ螂ｨ)
+- **Python**: 3.10 縲・3.12 (`uv` 縺ｾ縺溘・讓呎ｺ・`pip` 迺ｰ蠅・
 
 ---
 
-## 事前準備 (Prerequisites)
+## 莉也腸蠅・・莉紋ｺｺ縺ｮPC縺ｧ縺ｮ蜍穂ｽ懊↓縺､縺・※
 
-### 1. モチE��重みにつぁE��
-初回起動時に HuggingFace (`Aratako/Irodori-TTS-500M-v3` 筁E から自動取得されます、E
+譛ｬWebUI縺ｯ縲・・蟶・・繝ｻ莉紋ｺｺ縺ｮPC縺ｧ繧ょ撫鬘後↑縺丞虚菴懊☆繧九ｈ縺・↓險ｭ險医＆繧後※縺・∪縺吶・
 
-### 2. 参�E音声 (Reference Audio) の用愁E
-声質褁E��用の clean な `.wav` また�E `.mp3` 音声ファイルをご用意ください、E
+1. **Gemini API 繧剃ｽｿ縺・ｴ蜷・*:
+   菴ｿ縺・ｺｺ閾ｪ霄ｫ縺・[Google AI Studio](https://aistudio.google.com/) 縺ｧ辟｡譁吶・閾ｪ蛻・畑 API 繧ｭ繝ｼ繧堤匱陦後＠縲～irodori_config.json` 縺ｫ險ｭ螳壹☆繧九％縺ｨ縺ｧ蜍穂ｽ懊＠縺ｾ縺吶・
+2. **Ollama (繝ｭ繝ｼ繧ｫ繝ｫLLM) 繧剃ｽｿ縺・ｴ蜷・*:
+   菴ｿ縺・ｺｺ縺ｮPC縺ｫ Ollama 繧偵う繝ｳ繧ｹ繝医・繝ｫ縺吶ｌ縺ｰ縲∝､夜ΚAPI縺ｪ縺励〒螳悟・縺ｫ迢ｬ遶句虚菴懊＠縺ｾ縺吶ら嶌謇九・PC縺ｮGPU繧ｹ繝壹ャ繧ｯ縺ｫ蜷医ｏ縺帙※縲√ラ繝ｭ繝・・繝繧ｦ繝ｳ縺九ｉ螂ｽ縺阪↑繝ｭ繝ｼ繧ｫ繝ｫ繝｢繝・Ν繧帝∈謚槫庄閭ｽ縺ｧ縺吶・
+3. **LLM繧剃ｽｿ繧上↑縺・ｴ蜷・*:
+   Gemini 繧・Ollama 縺後↑縺上※繧ゅ・*Irodori-TTS・磯浹螢ｰ蜷域・縺昴・繧ゅ・・峨・100%螳悟・蜍穂ｽ懊＠縺ｾ縺吶・* WebUI荳翫・諢滓ュ邨ｵ譁・ｭ励ヱ繝ｬ繝・ヨ繝懊ち繝ｳ・医Ρ繝ｳ繧ｿ繝・・謖ｿ蜈･・峨ｒ菴ｿ縺医・縲∵焔蜍輔〒諢滓ュ繧偵さ繝ｳ繝医Ο繝ｼ繝ｫ蜿ｯ閭ｽ縺ｧ縺吶・
 
-### 3. 感情制御LLMの事前準備 (選択弁E
-- **パターンA: Gemini API を使用する場吁E(推奨・軽釁E**
-  `irodori_config.json` の `"gemini_api_key"` にご�E身の API キーを設定してください、E
-- **パターンB: Ollama (ローカルLLM) を使用する場吁E*
-  1. [Ollama公式サイチE(https://ollama.com/) より Ollama をインスト�Eルし、起動しておきます、E
-  2. 使用したぁE��チE��をダウンロードしまぁE
+---
+
+## 莠句燕貅門ｙ (Prerequisites)
+
+### 1. 繝｢繝・Ν驥阪∩縺ｫ縺､縺・※
+蛻晏屓襍ｷ蜍墓凾縺ｫ HuggingFace (`Aratako/Irodori-TTS-500M-v3` 遲・ 縺九ｉ閾ｪ蜍募叙蠕励＆繧後∪縺吶・
+
+### 2. 蜿ら・髻ｳ螢ｰ (Reference Audio) 縺ｮ逕ｨ諢・
+螢ｰ雉ｪ隍・｣ｽ逕ｨ縺ｮ clean 縺ｪ `.wav` 縺ｾ縺溘・ `.mp3` 髻ｳ螢ｰ繝輔ぃ繧､繝ｫ繧偵＃逕ｨ諢上￥縺縺輔＞縲・
+
+### 3. 諢滓ュ蛻ｶ蠕｡LLM縺ｮ莠句燕貅門ｙ (驕ｸ謚槫ｼ・
+- **繝代ち繝ｼ繝ｳA: Gemini API 繧剃ｽｿ逕ｨ縺吶ｋ蝣ｴ蜷・(謗ｨ螂ｨ繝ｻ霆ｽ驥・**
+  `irodori_config.json` 縺ｮ `"gemini_api_key"` 縺ｫ縺碑・霄ｫ縺ｮ API 繧ｭ繝ｼ繧定ｨｭ螳壹＠縺ｦ縺上□縺輔＞縲・
+- **繝代ち繝ｼ繝ｳB: Ollama (繝ｭ繝ｼ繧ｫ繝ｫLLM) 繧剃ｽｿ逕ｨ縺吶ｋ蝣ｴ蜷・*
+  1. [Ollama蜈ｬ蠑上し繧､繝・(https://ollama.com/) 繧医ｊ Ollama 繧偵う繝ｳ繧ｹ繝医・繝ｫ縺励∬ｵｷ蜍輔＠縺ｦ縺翫″縺ｾ縺吶・
+  2. 菴ｿ逕ｨ縺励◆縺・Δ繝・Ν繧偵ム繧ｦ繝ｳ繝ｭ繝ｼ繝峨＠縺ｾ縺・
      ```bash
      ollama pull hf.co/mradermacher/gemma-4-31B-it-abliterated-GGUF:Q4_K_M
      ```
-  3. WebUIのラジオボタンで `Ollama (Local)` を選択すると、ローカルモチE��一覧が�E動取得されます、E
+  3. WebUI縺ｮ繝ｩ繧ｸ繧ｪ繝懊ち繝ｳ縺ｧ `Ollama (Local)` 繧帝∈謚槭☆繧九→縲√Ο繝ｼ繧ｫ繝ｫ繝｢繝・Ν荳隕ｧ縺瑚・蜍募叙蠕励＆繧後∪縺吶・
 
 ---
 
-## セチE��アチE�E手頁E
+## 繧ｻ繝・ヨ繧｢繝・・謇矩・
 
-1. **設定ファイルの準備**:
-   `irodori_config.json.example` をコピ�Eして `irodori_config.json` を作�Eし、忁E��に応じて編雁E��ます、E
+1. **險ｭ螳壹ヵ繧｡繧､繝ｫ縺ｮ貅門ｙ**:
+   `irodori_config.json.example` 繧偵さ繝斐・縺励※ `irodori_config.json` 繧剃ｽ懈・縺励∝ｿ・ｦ√↓蠢懊§縺ｦ邱ｨ髮・＠縺ｾ縺吶・
    ```bash
    copy irodori_config.json.example irodori_config.json
    ```
-2. **依存ライブラリのインスト�Eル**:
+2. **萓晏ｭ倥Λ繧､繝悶Λ繝ｪ縺ｮ繧､繝ｳ繧ｹ繝医・繝ｫ**:
    ```bash
    uv sync --extra cu128
    ```
 
 ---
 
-## 使ぁE��ガイチE(Usage)
+## 菴ｿ縺・婿繧ｬ繧､繝・(Usage)
 
-1. `run_irodori_webui_enhance.bat` をダブルクリチE��して起動します、E
-2. ブラウザで `http://127.0.0.1:7860` を開きます、E
-3. **推奨パラメータ設定値ガイチE*:
-   - **トリム閾値**: `0.001` (ノイズ部刁E�EみをカチE��)
-   - **トリムマ�Eジン**: `20 ms` (発音の頭刁E��を防止する安�E余白)
-   - **語尾フェードアウチE*: `0.25 秒` (語尾のブツ刁E��感を消し柔らかく減衰)
-4. チE��スト�EチE��スに斁E��を�E力し、`Generate` ボタンをクリチE��します、E
-
----
-
-## トラブルシューチE��ング & FAQ
-
-- **Q. 音声の語尾が途�Eれる / ブツ刁E��ノイズが�EめE*
-  ↁE語尾フェードアウトをONにし、トリムマ�EジンめE20ms 以上に設定してください、E
-- **Q. 絵斁E���E動付与�Eタンが動かなぁE*
-  ↁEGemini APIキーの設定、また�E Ollama サービスの起動状態を確認してください、E
-- **Q. 出力フォルダを変更したぁE*
-  ↁE「フォルダ選択」�EタンをクリチE��し、ダイアログから任意�E保存�Eフォルダを指定できます、E
+1. `run_irodori_webui_enhance.bat` 繧偵ム繝悶Ν繧ｯ繝ｪ繝・け縺励※襍ｷ蜍輔＠縺ｾ縺吶・
+2. 繝悶Λ繧ｦ繧ｶ縺ｧ `http://127.0.0.1:7860` 繧帝幕縺阪∪縺吶・
+3. **謗ｨ螂ｨ繝代Λ繝｡繝ｼ繧ｿ險ｭ螳壼､繧ｬ繧､繝・*:
+   - **繝医Μ繝髢ｾ蛟､**: `0.001` (繝弱う繧ｺ驛ｨ蛻・・縺ｿ繧偵き繝・ヨ)
+   - **繝医Μ繝繝槭・繧ｸ繝ｳ**: `20 ms` (逋ｺ髻ｳ縺ｮ鬆ｭ蛻・ｌ繧帝亟豁｢縺吶ｋ螳牙・菴咏區)
+   - **隱槫ｰｾ繝輔ぉ繝ｼ繝峨い繧ｦ繝・*: `0.25 遘蛋 (隱槫ｰｾ縺ｮ繝悶ヤ蛻・ｊ諢溘ｒ豸医＠譟斐ｉ縺九￥貂幄｡ｰ)
+4. 繝・く繧ｹ繝医・繝・け繧ｹ縺ｫ譁・ｫ繧貞・蜉帙＠縲～Generate` 繝懊ち繝ｳ繧偵け繝ｪ繝・け縺励∪縺吶・
 
 ---
 
-## 謝辞�EクレジチE�� (Acknowledgments & Credits)
+## 繝医Λ繝悶Ν繧ｷ繝･繝ｼ繝・ぅ繝ｳ繧ｰ & FAQ
 
-本拡張プロジェクト�E、以下�E素晴らしぁE��ープンソースプロジェクトおよ�E開発老E�E皁E���E成果に基づき作�EされてぁE��す。深謝申しあげます、E
+- **Q. 髻ｳ螢ｰ縺ｮ隱槫ｰｾ縺碁泌・繧後ｋ / 繝悶ヤ蛻・ｊ繝弱う繧ｺ縺悟・繧・*
+  竊・隱槫ｰｾ繝輔ぉ繝ｼ繝峨い繧ｦ繝医ｒON縺ｫ縺励√ヨ繝ｪ繝繝槭・繧ｸ繝ｳ繧・20ms 莉･荳翫↓險ｭ螳壹＠縺ｦ縺上□縺輔＞縲・
+- **Q. 邨ｵ譁・ｭ苓・蜍穂ｻ倅ｸ弱・繧ｿ繝ｳ縺悟虚縺九↑縺・*
+  竊・Gemini API繧ｭ繝ｼ縺ｮ險ｭ螳壹√∪縺溘・ Ollama 繧ｵ繝ｼ繝薙せ縺ｮ襍ｷ蜍慕憾諷九ｒ遒ｺ隱阪＠縺ｦ縺上□縺輔＞縲・
+- **Q. 蜃ｺ蜉帙ヵ繧ｩ繝ｫ繝繧貞､画峩縺励◆縺・*
+  竊・縲後ヵ繧ｩ繝ｫ繝驕ｸ謚槭阪・繧ｿ繝ｳ繧偵け繝ｪ繝・け縺励√ム繧､繧｢繝ｭ繧ｰ縺九ｉ莉ｻ諢上・菫晏ｭ伜・繝輔か繝ｫ繝繧呈欠螳壹〒縺阪∪縺吶・
 
-- **[Irodori-TTS (Aratako 氁E](https://github.com/Aratako/Irodori-TTS)**:
-  高品質な Flow Matching 日本語音声合�EモチE��および基盤WebUIを開発・公開してぁE��だぁE�� Aratako 氏に深く感謝いたします、E
-- **第一世代エンハンス牁E開発コミュニティの皁E��E*:
-  褁E��行テキスト�E一括生�E機�EやAI絵斁E���E動挿入とぁE��画期的なアイチE��アとベ�Eススクリプトを提供してぁE��だぁE��有志開発老E�E皁E��に忁E��り感謝いたします、E
+---
+
+## 隰晁ｾ槭・繧ｯ繝ｬ繧ｸ繝・ヨ (Acknowledgments & Credits)
+
+譛ｬ諡｡蠑ｵ繝励Ο繧ｸ繧ｧ繧ｯ繝医・縲∽ｻ･荳九・邏譎ｴ繧峨＠縺・が繝ｼ繝励Φ繧ｽ繝ｼ繧ｹ繝励Ο繧ｸ繧ｧ繧ｯ繝医♀繧医・髢狗匱閠・・逧・ｧ倥・謌先棡縺ｫ蝓ｺ縺･縺堺ｽ懈・縺輔ｌ縺ｦ縺・∪縺吶よｷｱ隰晉筏縺励≠縺偵∪縺吶・
+
+- **[Irodori-TTS (Aratako 豌・](https://github.com/Aratako/Irodori-TTS)**:
+  鬮伜刀雉ｪ縺ｪ Flow Matching 譌･譛ｬ隱樣浹螢ｰ蜷域・繝｢繝・Ν縺翫ｈ縺ｳ蝓ｺ逶､WebUI繧帝幕逋ｺ繝ｻ蜈ｬ髢九＠縺ｦ縺・◆縺縺・◆ Aratako 豌上↓豺ｱ縺乗─隰昴＞縺溘＠縺ｾ縺吶・
+- **隨ｬ荳荳紋ｻ｣繧ｨ繝ｳ繝上Φ繧ｹ迚・髢狗匱繧ｳ繝溘Η繝九ユ繧｣縺ｮ逧・ｧ・*:
+  隍・焚陦後ユ繧ｭ繧ｹ繝医・荳諡ｬ逕滓・讖溯・繧БI邨ｵ譁・ｭ苓・蜍墓諺蜈･縺ｨ縺・≧逕ｻ譛溽噪縺ｪ繧｢繧､繝・ぅ繧｢縺ｨ繝吶・繧ｹ繧ｹ繧ｯ繝ｪ繝励ヨ繧呈署萓帙＠縺ｦ縺・◆縺縺・◆譛牙ｿ鈴幕逋ｺ閠・・逧・ｧ倥↓蠢・ｈ繧頑─隰昴＞縺溘＠縺ｾ縺吶・
