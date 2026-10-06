@@ -220,3 +220,4 @@ gradio_outputs_voicedesign/
 outputs/
 data/
 irodori_config.json
+hf_cache/

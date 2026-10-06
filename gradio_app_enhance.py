@@ -11,7 +11,6 @@ from pathlib import Path
 
 import gradio as gr
 import numpy as np
-from huggingface_hub import hf_hub_download
 from irodori_tts.gradio_emoji_palette import EMOJI_PALETTE_CSS, build_emoji_palette
 
 # --- soundfileのインポートとチェック ---
@@ -30,11 +29,13 @@ from irodori_tts.inference_runtime import (
     SamplingRequest,
     clear_cached_runtime,
     default_runtime_device,
+    download_hf_checkpoint,
     get_cached_runtime,
     list_available_runtime_devices,
     list_available_runtime_precisions,
     save_wav,
 )
+from irodori_tts.speaker_inversion import is_speaker_inversion_safetensors_path
 
 CONFIG_PATH = Path("irodori_config.json")
 
@@ -158,6 +159,10 @@ CUSTOM_EMOJI_PALETTE_CSS = """
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
     gap: 6px !important;
 }
+.audio-results-grid-cand .hidden,
+.gradio-container .hidden {
+    display: none !important;
+}
 /* --- アコーディオン決定的一括強烈化CSS --- */
 .dark .custom-accordion-box,
 .dark .gradio-container label.custom-accordion-box {
@@ -173,15 +178,17 @@ CUSTOM_EMOJI_PALETTE_CSS = """
 }
 
 .dark .custom-accordion-box summary,
+.dark .custom-accordion-box summary *,
 .dark .custom-accordion-box .label-wrap,
+.dark .custom-accordion-box .label-wrap *,
 .dark .custom-accordion-box span {
     color: #ffffff !important;
     font-size: 15px !important;
     font-weight: 800 !important;
 }
 
-:not(.dark) .custom-accordion-box,
-:not(.dark) .gradio-container label.custom-accordion-box {
+body:not(.dark) .custom-accordion-box,
+body:not(.dark) .gradio-container label.custom-accordion-box {
     background-color: #e2e8f0 !important;
     background: #e2e8f0 !important;
     border: 2px solid #0284c7 !important;
@@ -193,9 +200,9 @@ CUSTOM_EMOJI_PALETTE_CSS = """
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
 }
 
-:not(.dark) .custom-accordion-box summary,
-:not(.dark) .custom-accordion-box .label-wrap,
-:not(.dark) .custom-accordion-box span {
+body:not(.dark) .custom-accordion-box summary,
+body:not(.dark) .custom-accordion-box .label-wrap,
+body:not(.dark) .custom-accordion-box span {
     color: #0f172a !important;
     font-size: 15px !important;
     font-weight: 800 !important;
@@ -211,7 +218,7 @@ CUSTOM_EMOJI_PALETTE_CSS = """
     margin-bottom: 16px !important;
 }
 
-:not(.dark) .custom-accordion-box .accordion-content {
+body:not(.dark) .custom-accordion-box .accordion-content {
     background-color: #ffffff !important;
     border: 2px solid #cbd5e1 !important;
     border-top: none !important;
@@ -253,12 +260,12 @@ CUSTOM_EMOJI_PALETTE_CSS = """
     color: #e2e8f0 !important;
 }
 /* --- ライトモード色 --- */
-:not(.dark) .section-card {
+body:not(.dark) .section-card {
     background-color: #ffffff !important;
     color: #1e293b !important;
     border: 1px solid #cbd5e1 !important;
 }
-:not(.dark) .section-header {
+body:not(.dark) .section-header {
     background-color: #f1f5f9 !important;
     border-bottom: 1px solid #cbd5e1 !important;
 }
@@ -270,11 +277,24 @@ CUSTOM_EMOJI_PALETTE_CSS = """
     background: transparent !important;
     background-color: transparent !important;
 }
+.dark label,
+.dark label span,
+.dark .label-wrap,
+.dark .label-wrap span,
+.dark .block-label,
+.dark .block-title,
+.dark [data-testid="block-info"],
+.dark .slider-input label,
+.dark input[type="checkbox"] + span,
+.dark input[type="radio"] + span,
+.dark .gr-check-radio-label {
+    color: #e2e8f0 !important;
+}
+
 .gradio-container label span, 
 .gradio-container .label-wrap span {
     font-weight: 700 !important;
     font-size: 13px !important;
-    color: var(--block-label-text-color, inherit) !important;
 }
 .gradio-container label .info, 
 .gradio-container .info {
@@ -371,23 +391,96 @@ def build_custom_emoji_palette(textbox: gr.Textbox) -> None:
     with gr.Accordion("感情・発声制御絵文字パレット (クリックでカーソル位置に挿入)", open=True, elem_classes=["custom-accordion-box"]):
         gr.HTML(_custom_emoji_palette_html(textbox))
 
-FIXED_SECONDS = 30.0
 MAX_GRADIO_CANDIDATES = 32
 GRADIO_AUDIO_COLS_PER_ROW = 8
 MAX_GRADIO_CANDIDATES_LIMIT = 10
 MAX_GRADIO_LINES_LIMIT = 50
+MAX_REF_PREVIEWS = 10
+
+def _resolve_line_caption(
+    line_text: str,
+    line_idx: int,
+    caption_input: str,
+) -> tuple[str, str]:
+    """行ごとのテキストとキャプションを解決する（案1採用・2層演出アーキテクチャ）。
+    - テキスト内の絵文字は一切消さずに完全保持（ModernBERTの間・息遣いトークンとして機能）。
+    - ユーザー手動インライン [caption: ...] は最優先でその行のキャプションとする（タグのみ除去）。
+    - キャプション欄が複数行入力されている場合、各行（1行目, 2行目...）に対応するキャプションを1対1で割り当て。
+    - キャプション欄が1行のみの場合は全行共通キャプションとして適用。
+    
+    Returns: (text_with_emojis, line_caption)
+    """
+    clean_text = line_text.strip()
+
+    # 1. ユーザー手動インライン指定 [caption: ...] の検知（最優先）
+    inline_match = re.search(r'\[caption:\s*([^\]]+)\]', clean_text, re.IGNORECASE)
+    if inline_match:
+        inline_caption = inline_match.group(1).strip()
+        # [caption: ...] のタグのみを除去（絵文字は完全に保持！）
+        clean_text = re.sub(r'\[caption:\s*[^\]]+\]', '', clean_text).strip()
+        return clean_text, inline_caption
+
+    # 2. キャプション入力欄を行ごとに分割
+    raw_captions = [c.strip() for c in caption_input.split('\n') if c.strip()]
+    if not raw_captions:
+        return clean_text, ""
+
+    if len(raw_captions) == 1:
+        # 1行のみの場合: 全行共通キャプション
+        return clean_text, raw_captions[0]
+
+    # 複数行の場合: 行番号に対応するキャプション（行数が足りない場合は最後の行を継承）
+    if line_idx < len(raw_captions):
+        assigned_caption = raw_captions[line_idx]
+    else:
+        assigned_caption = raw_captions[-1]
+
+    return clean_text, assigned_caption
 
 
 def _default_checkpoint() -> str:
     candidates = sorted(
         [
             *Path(".").glob("**/checkpoint_*.pt"),
-            *Path(".").glob("**/checkpoint_*.safetensors"),
+            *(
+                path
+                for path in Path(".").glob("**/checkpoint_*.safetensors")
+                if not is_speaker_inversion_safetensors_path(path)
+            ),
         ]
     )
     if not candidates:
-        return "Aratako/Irodori-TTS-500M-v2"
+        return "Aratako/Irodori-TTS-v4.1-Small"
+    preferred = [
+        path
+        for path in candidates
+        if "caption" in str(path).lower() or "voice_design" in str(path).lower()
+    ]
+    if preferred:
+        return str(preferred[-1])
     return str(candidates[-1])
+
+
+def _list_checkpoint_choices() -> list[str]:
+    official_models = [
+        "Aratako/Irodori-TTS-v4.1-Small",
+        "Aratako/Irodori-TTS-v4.1-Small-MF",
+        "Aratako/Irodori-TTS-v4-Large",
+    ]
+    local_candidates = [
+        str(p)
+        for p in sorted(
+            [
+                *Path(".").glob("**/checkpoint_*.pt"),
+                *(
+                    path
+                    for path in Path(".").glob("**/checkpoint_*.safetensors")
+                    if not is_speaker_inversion_safetensors_path(path)
+                ),
+            ]
+        )
+    ]
+    return list(dict.fromkeys(official_models + local_candidates))
 
 
 def _default_model_device() -> str:
@@ -445,10 +538,93 @@ def _format_timings(stage_timings: list[tuple[str, float]], total_to_decode: flo
     return "\n".join(lines)
 
 
-def _resolve_ref_wav(uploaded_audio: str | None) -> str | None:
-    if uploaded_audio is not None and str(uploaded_audio).strip() != "":
-        return str(uploaded_audio)
-    return None
+def _coerce_gradio_file_path(value: object) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        return text or None
+    if isinstance(value, dict):
+        for key in ("path", "name"):
+            candidate = value.get(key)
+            if candidate is not None and str(candidate).strip():
+                return str(candidate)
+        return None
+    candidate = getattr(value, "name", None)
+    if candidate is not None and str(candidate).strip():
+        return str(candidate)
+    text = str(value).strip()
+    return text or None
+
+
+def _resolve_ref_wavs(uploaded_audio: object) -> list[str] | None:
+    if uploaded_audio is None:
+        return None
+    values = uploaded_audio if isinstance(uploaded_audio, (list, tuple)) else [uploaded_audio]
+    paths = [_coerce_gradio_file_path(p) for p in values]
+    valid_paths = [p for p in paths if p is not None and Path(p).is_file()]
+    return valid_paths or None
+
+
+def _get_audio_duration(file_path: str) -> float:
+    """音声ファイルの秒数を高速・安全に取得する"""
+    try:
+        if sf is not None:
+            info = sf.info(file_path)
+            return float(info.duration)
+    except Exception:
+        pass
+    try:
+        import wave
+        with wave.open(file_path, "rb") as wf:
+            return float(wf.getnframes()) / float(wf.getframerate())
+    except Exception:
+        pass
+    return 0.0
+
+
+def _on_add_ref_wavs(new_files: object, current_list: list[str] | None) -> tuple[object, ...]:
+    """参照音声ファイルがドロップされた際に、既存リストへ追加蓄積し、プレイヤーと警告を更新した上でドロップ枠を空に戻す"""
+    accumulated = list(current_list or [])
+    new_paths = _resolve_ref_wavs(new_files) or []
+    for p in new_paths:
+        if p not in accumulated:
+            accumulated.append(p)
+            
+    total_count = len(accumulated)
+    player_updates = [gr.update(value=None, visible=False) for _ in range(MAX_REF_PREVIEWS)]
+    total_sec = 0.0
+    
+    for i, path in enumerate(accumulated):
+        dur = _get_audio_duration(path)
+        total_sec += dur
+        if i < MAX_REF_PREVIEWS:
+            p_name = Path(path).name
+            player_updates[i] = gr.update(
+                value=path,
+                visible=True,
+                label=f"参照音声 {i + 1:02d} プレビュー ({dur:.1f}s: {p_name})"
+            )
+            
+    if total_count == 0:
+        status_md = ""
+    else:
+        status_lines = []
+        if total_count > MAX_REF_PREVIEWS:
+            status_lines.append(f"⚠️ **[個数警告]** {total_count} 個のファイルが読み込まれました。個別プレビューは先頭 {MAX_REF_PREVIEWS} 個のみ表示されます（音声合成には全 {total_count} 個が連結して使用されます）。")
+        if total_sec > 120.0:
+            status_lines.append(f"⚠️ **[秒数警告]** 参照音声の合計が **{total_sec:.1f} 秒** です（推奨上限 120 秒超過）。推論時に 120 秒以降の音声は自動的に切り詰められます。")
+        else:
+            status_lines.append(f"ℹ️ **参照音声ステータス:** {total_count} 件読み込み完了（合計 **{total_sec:.1f} 秒** / 推奨上限 120 秒）")
+        status_md = "\n\n".join(status_lines)
+        
+    return (*player_updates, gr.update(value=status_md, visible=bool(status_md)), accumulated, gr.update(value=None))
+
+
+def _on_clear_ref_wavs() -> tuple[object, ...]:
+    """登録された参照音声をすべてクリアしてリセットする"""
+    player_updates = [gr.update(value=None, visible=False) for _ in range(MAX_REF_PREVIEWS)]
+    return (*player_updates, gr.update(value="", visible=False), [], gr.update(value=None))
 
 
 def _resolve_checkpoint_path(raw_checkpoint: str) -> str:
@@ -460,7 +636,7 @@ def _resolve_checkpoint_path(raw_checkpoint: str) -> str:
     if suffix in {".pt", ".safetensors"}:
         return checkpoint
 
-    resolved = hf_hub_download(repo_id=checkpoint, filename="model.safetensors")
+    resolved = download_hf_checkpoint(checkpoint)
     print(f"[gradio] checkpoint: hf://{checkpoint} -> {resolved}", flush=True)
     return str(resolved)
 
@@ -552,10 +728,14 @@ def _clean_llm_output(output_text: str, original_text: str) -> str:
         
     return cleaned.strip()
 
-def _add_emojis_with_gemini(llm_type: str, api_key: str, model_name: str, text: str) -> str:
-    """Gemini APIまたはローカルOllamaを叩いて絵文字を付与する"""
+def _add_emojis_with_gemini(llm_type: str, api_key: str, model_name: str, text: str, progress=gr.Progress(track_tqdm=True)) -> str:
+    """Gemini APIまたはローカルOllamaを叩いて絵文字を付与する（リアルタイム進行表示付き）"""
+    import urllib.request
+    import urllib.error
     if not text.strip():
         return text
+
+    progress(0.05, desc="[LLM] 設定の検証と保存中...")
         
     # 設定ファイルへ即座に自動保存（トリガー1：絵文字付与時）
     try:
@@ -600,11 +780,11 @@ def _add_emojis_with_gemini(llm_type: str, api_key: str, model_name: str, text: 
     
     # 1. Ollama (Local) の処理
     if llm_type == "Ollama (Local)":
+        progress(0.15, desc=f"[Ollama] ローカルサーバーへ疎通確認中（モデル: {model_name}）...")
         url = "http://localhost:11434/api/generate"
         
         # 実行直前の疎通確認 (Ollama未起動時のフリーズ防止)
         try:
-            import urllib.request
             check_req = urllib.request.Request("http://localhost:11434")
             with urllib.request.urlopen(check_req, timeout=1.5) as _:
                 pass
@@ -630,8 +810,10 @@ def _add_emojis_with_gemini(llm_type: str, api_key: str, model_name: str, text: 
         req = urllib.request.Request(url, data=data, headers={'Content-Type': 'application/json'})
         
         try:
-            print("[Ollama API] ローカルサーバーへリクエスト送信中 (タイムアウト制限: 60秒)...")
-            with urllib.request.urlopen(req, timeout=60.0) as response:
+            progress(0.30, desc=f"[Ollama] リクエスト送信完了。モデル推論中（大型モデルは少々お待ちください）...")
+            print("[Ollama API] ローカルサーバーへリクエスト送信中 (タイムアウト制限: 180秒)...")
+            with urllib.request.urlopen(req, timeout=180.0) as response:
+                progress(0.80, desc="[Ollama] レスポンス受信成功。データ解析中...")
                 res_body = response.read().decode('utf-8')
                 result = json.loads(res_body)
                 
@@ -644,9 +826,12 @@ def _add_emojis_with_gemini(llm_type: str, api_key: str, model_name: str, text: 
                     return text
                     
                 # 思考タグ・コードブロックの安全クリーンアップ適用
+                progress(0.90, desc="[Ollama] 思考タグ除去および絵文字整合性を検証中...")
                 output_text = _clean_llm_output(output_text, cleaned_text)
                 print(f"[Ollama API] 絵文字付与成功。出力テキスト文字数: {len(output_text)} 文字")
                 print(f"[Ollama API] -----------------------------------------\n")
+                progress(1.0, desc="[Ollama] 絵文字付与完了！")
+                gr.Info("Ollama (ローカルLLM) による絵文字付与が完了しました。")
                 return output_text
                 
         except Exception as e:
@@ -661,6 +846,7 @@ def _add_emojis_with_gemini(llm_type: str, api_key: str, model_name: str, text: 
             gr.Warning("LLM SettingsでAPIキーの入力が必要です。")
             return text
             
+        progress(0.15, desc=f"[Gemini] Google AI Studio へ接続準備中（モデル: {model_name}）...")
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
         
         # === 安全ブロックの完全解除 (BLOCK_NONE) ===
@@ -691,8 +877,10 @@ def _add_emojis_with_gemini(llm_type: str, api_key: str, model_name: str, text: 
         req = urllib.request.Request(url, data=data, headers={'Content-Type': 'application/json'})
         
         try:
+            progress(0.35, desc=f"[Gemini] APIサーバーへリクエスト送信中（推論待機中）...")
             print("[Gemini API] APIサーバーへリクエスト送信中 (タイムアウト制限: 30秒)...")
             with urllib.request.urlopen(req, timeout=30.0) as response:
+                progress(0.80, desc="[Gemini] レスポンス受信成功。データ解析中...")
                 res_body = response.read().decode('utf-8')
                 result = json.loads(res_body)
                 
@@ -719,18 +907,24 @@ def _add_emojis_with_gemini(llm_type: str, api_key: str, model_name: str, text: 
                     print("[Gemini API エラー] content.parts 内に有効なテキストデータが見つかりません。")
                     return text
                     
+                progress(0.90, desc="[Gemini] 思考タグ除去および絵文字整合性を検証中...")
                 output_text = parts[0]['text'].strip()
                 # 思考タグ・コードブロックの安全クリーンアップ適用
                 output_text = _clean_llm_output(output_text, cleaned_text)
                 print(f"[Gemini API] 絵文字付与成功。出力テキスト文字数: {len(output_text)} 文字")
                 print(f"[Gemini API] -----------------------------------------\n")
+                progress(1.0, desc="[Gemini] 絵文字付与完了！")
+                gr.Info(f"Gemini API ({model_name}) による絵文字付与が完了しました。")
                 return output_text
                 
         except urllib.error.HTTPError as e:
             error_msg = e.read().decode('utf-8')
             print(f"[Gemini API HTTPエラー] ステータスコード: {e.code}")
             print(f"[Gemini API HTTPエラー詳細]:\n{error_msg}\n")
-            gr.Warning(f"Gemini APIエラー ({e.code}): 通信に失敗しました。詳細はCMDを確認してください。")
+            if e.code == 503:
+                gr.Warning(f"Gemini API一時過負荷 (503): {model_name} は現在Google側で需要集中しています。gemini-3.5-flash などの別モデルをお試しください。")
+            else:
+                gr.Warning(f"Gemini APIエラー ({e.code}): 通信に失敗しました。詳細はCMDを確認してください。")
             return text
             
         except Exception as e:
@@ -789,16 +983,22 @@ def _run_generation(
     codec_precision: str,
     enable_watermark: bool,
     text: str,
-    uploaded_audio: str | None,
+    caption: str,
+    uploaded_audio: object,
+    seconds_raw: str,
+    duration_scale: float,
     num_steps: int,
     num_candidates: int,
     seed_raw: str,
     cfg_guidance_mode: str,
     cfg_scale_text: float,
+    cfg_scale_caption: float,
     cfg_scale_speaker: float,
     cfg_scale_raw: str,
     cfg_min_t: float,
     cfg_max_t: float,
+    t_schedule_mode: str,
+    sway_coeff: float,
     context_kv_cache: bool,
     truncation_factor_raw: str,
     rescale_k_raw: str,
@@ -806,6 +1006,9 @@ def _run_generation(
     speaker_kv_scale_raw: str,
     speaker_kv_min_t_raw: str,
     speaker_kv_max_layers_raw: str,
+    max_text_len_raw: str,
+    max_caption_len_raw: str,
+    lora_adapter_raw: str,
     output_dir_input: str,
     filename_pattern_input: str,
     gemini_api_key: str,
@@ -821,6 +1024,7 @@ def _run_generation(
     llm_type: str,
     gemini_model: str,
     ollama_model: str,
+    progress=gr.Progress(track_tqdm=True),
 ) -> tuple[object, ...]:
     def stdout_log(msg: str) -> None:
         print(msg, flush=True)
@@ -843,6 +1047,12 @@ def _run_generation(
     if requested_candidates > MAX_GRADIO_CANDIDATES:
         raise ValueError(f"num_candidates must be <= {MAX_GRADIO_CANDIDATES}.")
 
+    caption_value = str(caption).strip() if caption else ""
+    manual_seconds = _parse_optional_float(seconds_raw, "seconds")
+    max_text_len = _parse_optional_int(max_text_len_raw, "max_text_len")
+    max_caption_len = _parse_optional_int(max_caption_len_raw, "max_caption_len")
+    lora_adapter = str(lora_adapter_raw).strip() if lora_adapter_raw else None
+
     cfg_scale = _parse_optional_float(cfg_scale_raw, "cfg_scale")
     truncation_factor = _parse_optional_float(truncation_factor_raw, "truncation_factor")
     rescale_k = _parse_optional_float(rescale_k_raw, "rescale_k")
@@ -852,33 +1062,51 @@ def _run_generation(
     speaker_kv_max_layers = _parse_optional_int(speaker_kv_max_layers_raw, "speaker_kv_max_layers")
     seed = _parse_optional_int(seed_raw, "seed")
 
-    ref_wav = _resolve_ref_wav(uploaded_audio=uploaded_audio)
-    no_ref = ref_wav is None
-    ref_normalize_db = -16.0
-    ref_ensure_max = True
+    ref_wav_paths = _resolve_ref_wavs(uploaded_audio=uploaded_audio)
 
     runtime, reloaded = get_cached_runtime(runtime_key)
     stdout_log(f"[gradio] runtime: {'reloaded' if reloaded else 'reused'}")
 
+    effective_no_ref = not ref_wav_paths or not runtime.model_cfg.use_speaker_condition_resolved
+    if effective_no_ref:
+        ref_wav_paths = []
+
+    # 決定事項1: 参照音声もキャプションもない場合のみ警告中断（いずれかの行に [caption: ...] があれば許可）
+    has_any_inline_caption = any('[caption:' in t.lower() for t in input_texts)
+    if effective_no_ref and not caption_value and not has_any_inline_caption:
+        raise gr.Error("参照音声（Reference Audio）またはVoice Designキャプションのいずれかを指定してください。")
+
+    ref_normalize_db = -16.0
+    ref_ensure_max = True
+
     all_results: list[SamplingRequest] = []
-    for text_item in input_texts:
+    for line_idx, text_item in enumerate(input_texts):
+        # 決定事項2 (案1採用): 行別キャプションおよびインライン指定を解決（絵文字は完全保持してモデルへ渡す）
+        text_with_emojis, line_caption = _resolve_line_caption(text_item, line_idx, caption_value)
+        no_ref_for_line = bool(effective_no_ref)
+
         req = SamplingRequest(
-            text=str(text_item),
-            ref_wav=ref_wav,
+            text=text_with_emojis,
+            caption=line_caption or None,
+            ref_wav=None,
+            ref_wavs=ref_wav_paths or None,
             ref_latent=None,
-            no_ref=bool(no_ref),
+            no_ref=no_ref_for_line,
             ref_normalize_db=ref_normalize_db,
             ref_ensure_max=bool(ref_ensure_max),
             num_candidates=requested_candidates,
             decode_mode="sequential",
-            seconds=FIXED_SECONDS,
-            max_ref_seconds=30.0,
-            max_text_len=None,
+            seconds=manual_seconds,
+            duration_scale=float(duration_scale),
+            max_ref_seconds=None,
+            max_text_len=max_text_len,
+            max_caption_len=max_caption_len,
             num_steps=int(num_steps),
             seed=None if seed is None else int(seed),
             cfg_guidance_mode=str(cfg_guidance_mode),
             cfg_scale_text=float(cfg_scale_text),
-            cfg_scale_speaker=float(cfg_scale_speaker),
+            cfg_scale_caption=float(cfg_scale_caption),
+            cfg_scale_speaker=0.0 if effective_no_ref else float(cfg_scale_speaker),
             cfg_scale=cfg_scale,
             cfg_min_t=float(cfg_min_t),
             cfg_max_t=float(cfg_max_t),
@@ -889,12 +1117,20 @@ def _run_generation(
             speaker_kv_scale=speaker_kv_scale,
             speaker_kv_min_t=speaker_kv_min_t,
             speaker_kv_max_layers=speaker_kv_max_layers,
+            t_schedule_mode=str(t_schedule_mode),
+            sway_coeff=float(sway_coeff),
             trim_tail=True,
+            lora_adapter=lora_adapter,
         )
         all_results.append(req)
 
     final_result = None
-    for req in all_results:
+    total_lines = len(all_results)
+    for idx, req in enumerate(all_results, start=1):
+        line_preview = input_texts[idx - 1][:12] + "..." if len(input_texts[idx - 1]) > 12 else input_texts[idx - 1]
+        cap_val = getattr(req, "caption", "") or ""
+        cap_preview = f" | 演出: {cap_val[:18]}..." if len(cap_val) > 18 else (f" | 演出: {cap_val}" if cap_val else "")
+        progress(0.05 + 0.75 * (idx - 1) / total_lines, desc=f"[音声生成中 {idx}/{total_lines}] {line_preview}{cap_preview}")
         single_result = runtime.synthesize(req, log_fn=stdout_log)
         if final_result is None:
             final_result = single_result
@@ -904,16 +1140,23 @@ def _run_generation(
             final_result.stage_timings.extend(single_result.stage_timings)
 
     result = final_result
-    raw_out_dir = str(output_dir_input).strip() if output_dir_input else "gradio_outputs"
+    raw_out_dir = str(output_dir_input).strip() if output_dir_input else "outputs"
     raw_filename_pattern = str(filename_pattern_input).strip() if filename_pattern_input else ""
 
     # 参照音声のファイル名を取得（拡張子なし）— %filename% タグ用
     ref_audio_stem = ""
-    if uploaded_audio:
-        ref_audio_stem = Path(uploaded_audio).stem
+    if ref_wav_paths:
+        ref_audio_stem = Path(ref_wav_paths[0]).stem
+    elif uploaded_audio:
+        if isinstance(uploaded_audio, (list, tuple)):
+            if len(uploaded_audio) > 0 and uploaded_audio[0]:
+                ref_audio_stem = Path(str(uploaded_audio[0])).stem
+        else:
+            ref_audio_stem = Path(str(uploaded_audio)).stem
     
     # 指定された設定を設定ファイルに記憶
     cfg = _load_config()
+    cfg["checkpoint"] = str(checkpoint).strip()
     cfg["output_dir"] = raw_out_dir
     cfg["filename_pattern"] = raw_filename_pattern
     cfg["gemini_api_key"] = str(gemini_api_key).strip()
@@ -929,13 +1172,19 @@ def _run_generation(
     cfg["trim_margin_ms"] = float(trim_margin_ms)
     cfg["tail_margin_seconds"] = float(tail_margin_seconds)
     cfg["tail_fade_enabled"] = bool(tail_fade_enabled)
-    # Sampling 設定を自動保存
+    # Sampling & Voice Design 設定を自動保存
     cfg["num_steps"] = int(num_steps)
     cfg["num_candidates"] = int(num_candidates)
     cfg["seed_raw"] = str(seed_raw).strip()
     cfg["cfg_guidance_mode"] = str(cfg_guidance_mode).strip()
     cfg["cfg_scale_text"] = float(cfg_scale_text)
+    cfg["cfg_scale_caption"] = float(cfg_scale_caption)
     cfg["cfg_scale_speaker"] = float(cfg_scale_speaker)
+    cfg["caption"] = str(caption).strip() if caption else ""
+    cfg["seconds_raw"] = str(seconds_raw).strip() if seconds_raw else ""
+    cfg["duration_scale"] = float(duration_scale)
+    cfg["t_schedule_mode"] = str(t_schedule_mode).strip()
+    cfg["sway_coeff"] = float(sway_coeff)
     _save_config(cfg)
     
     # プレースホルダー（マクロ）の置換処理（一般的な%YYYY%, %MM%, %DD%等の様式に対応）
@@ -953,8 +1202,9 @@ def _run_generation(
     resolved_out_dir = resolved_out_dir.replace("%mm%", now.strftime("%M"))
     resolved_out_dir = resolved_out_dir.replace("%ss%", now.strftime("%S"))
     
-    out_dir = Path(resolved_out_dir) if resolved_out_dir else Path("gradio_outputs")
+    out_dir = Path(resolved_out_dir) if resolved_out_dir else Path("outputs")
     out_dir.mkdir(parents=True, exist_ok=True)
+    progress(0.82, desc="[保存処理中] 音声トリミング＆個別WAV書き出し中...")
     
     all_out_paths: list[str] = []
     total_files = len(result.audios)
@@ -1030,6 +1280,7 @@ def _run_generation(
         merged_wav_path = None
         # この候補系列の音声が2ファイル以上（改行ありの複数入力時）の時のみ結合処理を実行
         if len(merge_candidates) > 1:
+            progress(0.93, desc="[結合処理中] 全行WAVマージファイルを結合中...")
             print(f"\n[WAV Merger] --- STARTING MERGE PROCESS FOR CANDIDATE {c_idx + 1} ---")
             try:
                 audio_data_list = []
@@ -1145,7 +1396,16 @@ def _run_generation(
         else:
             group_updates.append(gr.update(visible=False))
 
+    progress(1.0, desc="[完了] 音声生成が完了しました！")
     return (*audio_updates, *merged_updates, *group_updates, detail_text, timing_text)
+
+
+def _clear_previous_audios():
+    """Generateボタン押下時に直ちに前回の古いプレイヤーを全画面から消去（非表示・クリア）する"""
+    cleared_audios = [gr.update(value=None, visible=False) for _ in range(MAX_GRADIO_CANDIDATES_LIMIT * MAX_GRADIO_LINES_LIMIT)]
+    cleared_merged = [gr.update(value=None, visible=False) for _ in range(MAX_GRADIO_CANDIDATES_LIMIT)]
+    cleared_groups = [gr.update(visible=(c == 0)) for c in range(MAX_GRADIO_CANDIDATES_LIMIT)]
+    return (*cleared_audios, *cleared_merged, *cleared_groups)
 
 
 def _clear_runtime_cache() -> str:
@@ -1170,7 +1430,7 @@ def build_ui() -> gr.Blocks:
     default_llm_type = config.get("llm_type", "Gemini API")
     default_gemini_model = config.get("gemini_model", "gemini-1.5-flash")
     default_ollama_model = config.get("ollama_model", "")
-    default_checkpoint = _default_checkpoint()
+    default_checkpoint = config.get("checkpoint", _default_checkpoint())
     default_model_device = _default_model_device()
     default_codec_device = _default_codec_device()
     device_choices = list_available_runtime_devices()
@@ -1184,18 +1444,19 @@ def build_ui() -> gr.Blocks:
         with gr.Accordion("LLM Settings (Emoji Support)", open=False, elem_classes=["custom-accordion-box"]):
             import os
             
-            # --- Ollamaのモデル動的取得および未起動チェック ---
+            # --- Geminiモデルの動的取得（最新バージョン優先ソート） ---
             def _get_gemini_models(api_key: str) -> list[str]:
                 import urllib.request
                 import json
+                import re
                 key_str = str(api_key).strip()
-                default_list = ["gemini-3.5-flash", "gemini-3.5-pro", "gemini-2.5-flash", "gemini-2.5-pro"]
+                default_list = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash", "gemini-2.5-flash", "gemini-2.5-pro"]
                 if not key_str:
                     return default_list
                 try:
                     url = f"https://generativelanguage.googleapis.com/v1beta/models?key={key_str}"
                     req = urllib.request.Request(url, method="GET")
-                    with urllib.request.urlopen(req, timeout=3.0) as response:
+                    with urllib.request.urlopen(req, timeout=8.0) as response:
                         res = json.loads(response.read().decode('utf-8'))
                         gemini_models = []
                         for m in res.get('models', []):
@@ -1206,7 +1467,35 @@ def build_ui() -> gr.Blocks:
                                     gemini_models.append(name)
                         if not gemini_models:
                             return default_list
-                        return sorted(list(set(gemini_models)), reverse=True)
+                        
+                        def _model_sort_key(name: str):
+                            special_keywords = ['image', 'vision', 'tts', 'transcribe', 'embedding', 'robotics', 'computer-use', 'customtools', 'aqa', 'banana', 'omni']
+                            is_special = any(k in name.lower() for k in special_keywords)
+                            
+                            name_lower = name.lower()
+                            if 'latest' in name_lower:
+                                ver_tuple = (3, 99, 0)
+                            else:
+                                m = re.search(r'gemini[^\d]*(\d+(?:\.\d+)*)', name_lower)
+                                if m:
+                                    parts = [int(p) for p in m.group(1).split('.')]
+                                    while len(parts) < 3:
+                                        parts.append(0)
+                                    ver_tuple = tuple(parts[:3])
+                                else:
+                                    ver_tuple = (0, 0, 0)
+                                    
+                            type_priority = 0
+                            if 'flash-lite' in name_lower:
+                                type_priority = 2
+                            elif 'flash' in name_lower:
+                                type_priority = 3
+                            elif 'pro' in name_lower:
+                                type_priority = 1
+                                
+                            return (not is_special, ver_tuple, type_priority, name)
+
+                        return sorted(list(set(gemini_models)), key=_model_sort_key, reverse=True)
                 except Exception as e:
                     print(f"[Gemini API Error] Failed to list models via HTTP: {e}")
                     return default_list
@@ -1266,19 +1555,21 @@ def build_ui() -> gr.Blocks:
                 allow_custom_value=True,
                 info="自動感情付与に使用するOllamaモデル。"
             )
-            reload_ollama_btn = gr.Button("🔄 Ollamaモデルリスト更新", variant="secondary")
+            with gr.Row():
+                reload_gemini_btn = gr.Button("🔄 Geminiモデルリスト更新", variant="secondary")
+                reload_ollama_btn = gr.Button("🔄 Ollamaモデルリスト更新", variant="secondary")
 
         with gr.Accordion("Output Settings", open=False, elem_classes=["custom-accordion-box"]):
             import os
             default_out_dir = config.get("output_dir")
             if not default_out_dir:
-                default_out_dir = os.environ.get("IRODORI_OUTPUT_DIR", "gradio_outputs")
+                default_out_dir = os.environ.get("IRODORI_OUTPUT_DIR", "outputs")
             with gr.Row():
                 output_dir_input = gr.Textbox(
                     label="Output Directory",
                     value=default_out_dir,
                     placeholder="保存先フォルダのフルパスを入力または選択してください（例: D:\\Irodori_Outputs\\%date%\\%time%）",
-                    info="空欄の場合は gradio_outputs に保存されます。パス内に %date% や %time% 等を含めると、実行時の日付・時間フォルダを自動生成します。Generate（生成）実行時に、このパスが自動保存されます。",
+                    info="空欄の場合は outputs に保存されます。パス内に %date% や %time% 等を含めると、実行時の日付・時間フォルダを自動生成します。Generate（生成）実行時に、このパスが自動保存されます。",
                     elem_id="output-dir-input",
                     scale=4
                 )
@@ -1318,7 +1609,7 @@ def build_ui() -> gr.Blocks:
                 gr.HTML('<div class="section-header">✂️ トリミング設定</div>')
                 with gr.Row():
                     with gr.Column(scale=1):
-                        gr.HTML('<label style="font-weight:700; font-size:13px; margin-bottom:2px;">トリム閾値</label><div style="font-size:12px; opacity:0.85; margin-bottom:6px;">この値以下の振幅を無音と判定してカット。0でトリム無効化。小さいほど多くの音を残す。</div>')
+                        gr.HTML('<label style="font-weight:700; font-size:13px; margin-bottom:2px; color:inherit;">トリム閾値</label><div style="font-size:12px; opacity:0.85; margin-bottom:6px;">この値以下の振幅を無音と判定してカット。0でトリム無効化。小さいほど多くの音を残す。</div>')
                         trim_threshold = gr.Slider(
                             value=config.get("trim_threshold", 0.001),
                             minimum=0.0,
@@ -1327,7 +1618,7 @@ def build_ui() -> gr.Blocks:
                             show_label=False
                         )
                     with gr.Column(scale=1):
-                        gr.HTML('<label style="font-weight:700; font-size:13px; margin-bottom:2px;">トリムマージン (ms)</label><div style="font-size:12px; opacity:0.85; margin-bottom:6px;">トリム後に前後に残す安全余白（ミリ秒）。この区間はフェードイン/アウトで滑らかに処理される。</div>')
+                        gr.HTML('<label style="font-weight:700; font-size:13px; margin-bottom:2px; color:inherit;">トリムマージン (ms)</label><div style="font-size:12px; opacity:0.85; margin-bottom:6px;">トリム後に前後に残す安全余白（ミリ秒）。この区間はフェードイン/アウトで滑らかに処理される。</div>')
                         trim_margin_ms = gr.Slider(
                             value=config.get("trim_margin_ms", 20),
                             minimum=0,
@@ -1383,7 +1674,15 @@ def build_ui() -> gr.Blocks:
 
         with gr.Accordion("モデル読み込み制御 (Model Load/Unload Control)", open=False, elem_classes=["custom-accordion-box"]):
             with gr.Row():
-                checkpoint = gr.Textbox(label="Checkpoint (.pt/.safetensors or HF repo id)", value=default_checkpoint, scale=4)
+                checkpoint_choices = _list_checkpoint_choices()
+                checkpoint = gr.Dropdown(
+                    label="Checkpoint (.pt/.safetensors or HF repo id)",
+                    choices=checkpoint_choices,
+                    value=default_checkpoint if default_checkpoint in checkpoint_choices else checkpoint_choices[0],
+                    allow_custom_value=True,
+                    scale=4,
+                    info="公式モデル（Small / Small-MF / Large / Large-MF）またはローカルファイルを選択・手入力可能。"
+                )
                 model_device = gr.Dropdown(label="Model Device", choices=device_choices, value=default_model_device, scale=1)
                 model_precision = gr.Dropdown(label="Model Precision", choices=model_precision_choices, value=model_precision_choices[0], scale=1)
                 codec_device = gr.Dropdown(label="Codec Device", choices=device_choices, value=default_codec_device, scale=1)
@@ -1411,17 +1710,96 @@ def build_ui() -> gr.Blocks:
             )
             add_emoji_btn = gr.Button("✨ Add Emojis", variant="secondary", scale=2)
         
-        uploaded_audio = gr.Audio(label="Reference Audio Upload (optional)", type="filepath")
+        caption = gr.Textbox(
+            label="Caption / Style Prompt (Voice Design, optional / 複数行で1行毎に指定可能)",
+            placeholder="【1行入力】: 全行共通のスタイル指定（例: 明るく元気な若い女性の声）\n【複数行入力】: テキスト各行に1対1で対応するスタイル指定\n※テキスト行内に [caption: ...] と書くとその行を個別上書きできます",
+            lines=4,
+            value=config.get("caption", ""),
+            info="声質や話し方を自然言語で指定できます。1行なら全行共通、複数行ならテキスト各行に対応して個別に適用されます。"
+        )
+
+        with gr.Row():
+            ref_wavs = gr.File(
+                label="Reference Audio Upload (1個ずつドロップ、または複数一括ドロップで追加蓄積されます)",
+                type="filepath",
+                file_count="multiple",
+                file_types=["audio"],
+                scale=5,
+            )
+            clear_ref_btn = gr.Button("🗑️ 参照音声を全クリア", variant="secondary", scale=1)
+
+        accumulated_ref_state = gr.State([])
+        ref_status_msg = gr.Markdown(value="", visible=False)
+        ref_preview_players: list[gr.Audio] = []
+        with gr.Column(elem_classes=["audio-results-grid-cand"]):
+            for r_idx in range(MAX_REF_PREVIEWS):
+                ref_player = gr.Audio(
+                    label=f"参照音声 {r_idx + 1:02d} プレビュー",
+                    type="filepath",
+                    interactive=False,
+                    visible=False,
+                )
+                ref_preview_players.append(ref_player)
+
+        with gr.Accordion("Duration & Speed Settings", open=False, elem_classes=["custom-accordion-box"]):
+            with gr.Row():
+                seconds_raw = gr.Textbox(
+                    label="Seconds (手動秒数指定, 空欄=自動推定)",
+                    value=config.get("seconds_raw", ""),
+                    placeholder="空欄推奨 (自動推定)",
+                    scale=1,
+                    info="指定した秒数に強制します。空欄の場合はテキスト長から自動計算されます。"
+                )
+                duration_scale = gr.Slider(
+                    label="Duration Scale (話速倍率)",
+                    minimum=0.5,
+                    maximum=1.5,
+                    value=config.get("duration_scale", 1.0),
+                    step=0.01,
+                    scale=2,
+                    info="1.0が標準。数値を小さくすると早口に、大きくするとゆっくりになります。"
+                )
 
         with gr.Accordion("Sampling", open=True, elem_classes=["custom-accordion-box"]):
             with gr.Row():
-                num_steps = gr.Slider(label="Num Steps", minimum=1, maximum=120, value=40, step=1)
-                num_candidates = gr.Slider(label="Num Candidates (Per Line)", minimum=1, maximum=MAX_GRADIO_CANDIDATES, value=1, step=1)
+                num_steps = gr.Slider(
+                    label="Num Steps (生成ステップ数)",
+                    minimum=1,
+                    maximum=120,
+                    value=config.get("num_steps", 40),
+                    step=1,
+                    info="通常モデル: 40, MeanFlowモデル(-MF): 4"
+                )
+                num_candidates = gr.Slider(
+                    label="Num Candidates (Per Line)",
+                    minimum=1,
+                    maximum=MAX_GRADIO_CANDIDATES,
+                    value=config.get("num_candidates", 1),
+                    step=1
+                )
                 seed_raw = gr.Textbox(label="Seed (blank=random)", value="")
             with gr.Row():
-                cfg_guidance_mode = gr.Dropdown(label="CFG Guidance Mode", choices=["independent", "joint", "alternating"], value="independent")
-                cfg_scale_text = gr.Slider(label="CFG Scale Text", minimum=0.0, maximum=10.0, value=3.0, step=0.1)
-                cfg_scale_speaker = gr.Slider(label="CFG Scale Speaker", minimum=0.0, maximum=10.0, value=5.0, step=0.1)
+                t_schedule_mode = gr.Dropdown(
+                    label="Time Schedule",
+                    choices=["linear", "sway"],
+                    value=config.get("t_schedule_mode", "linear")
+                )
+                sway_coeff = gr.Slider(
+                    label="Sway Coeff",
+                    minimum=-1.0,
+                    maximum=1.5,
+                    value=config.get("sway_coeff", -1.0),
+                    step=0.1
+                )
+            with gr.Row():
+                cfg_guidance_mode = gr.Dropdown(
+                    label="CFG Guidance Mode",
+                    choices=["independent", "joint", "alternating"],
+                    value=config.get("cfg_guidance_mode", "independent")
+                )
+                cfg_scale_text = gr.Slider(label="CFG Scale Text", minimum=0.0, maximum=10.0, value=config.get("cfg_scale_text", 3.0), step=0.1)
+                cfg_scale_caption = gr.Slider(label="CFG Scale Caption", minimum=0.0, maximum=10.0, value=config.get("cfg_scale_caption", 3.0), step=0.1)
+                cfg_scale_speaker = gr.Slider(label="CFG Scale Speaker", minimum=0.0, maximum=10.0, value=config.get("cfg_scale_speaker", 5.0), step=0.1)
 
         with gr.Accordion("Advanced (Optional)", open=False, elem_classes=["custom-accordion-box"]):
             cfg_scale_raw = gr.Textbox(label="CFG Scale Override", value="")
@@ -1437,6 +1815,10 @@ def build_ui() -> gr.Blocks:
                 speaker_kv_scale_raw = gr.Textbox(label="Speaker KV Scale", value="")
                 speaker_kv_min_t_raw = gr.Textbox(label="Speaker KV Min t", value="0.9")
                 speaker_kv_max_layers_raw = gr.Textbox(label="Speaker KV Max Layers", value="")
+            with gr.Row():
+                max_text_len_raw = gr.Textbox(label="Max Text Length (optional)", value="")
+                max_caption_len_raw = gr.Textbox(label="Max Caption Length (optional)", value="")
+                lora_adapter_raw = gr.Textbox(label="LoRA Adapter Directory (optional)", value="")
 
         generate_btn = gr.Button("Generate", variant="primary")
 
@@ -1483,23 +1865,67 @@ def build_ui() -> gr.Blocks:
             outputs=[ollama_model]
         )
 
+        def _on_gemini_reload_click(key: str, current_model: str):
+            choices = _get_gemini_models(key)
+            new_val = current_model if current_model in choices else (choices[0] if choices else "")
+            return gr.update(choices=choices, value=new_val)
+
+        reload_gemini_btn.click(
+            _on_gemini_reload_click,
+            inputs=[gemini_api_key, gemini_model],
+            outputs=[gemini_model]
+        )
+
+        def _run_add_emojis(l_type, key, g_model, o_model, txt, pr=gr.Progress(track_tqdm=True)):
+            chosen_model = o_model if l_type == "Ollama (Local)" else g_model
+            return _add_emojis_with_gemini(l_type, key, chosen_model, txt, progress=pr)
+
         add_emoji_btn.click(
-            lambda l_type, key, g_model, o_model, txt: _add_emojis_with_gemini(
-                l_type, key, o_model if l_type == "Ollama (Local)" else g_model, txt
-            ),
+            _run_add_emojis,
             inputs=[llm_type, gemini_api_key, gemini_model, ollama_model, text],
             outputs=[text]
         )
 
+        def _on_llm_type_change(val: str):
+            try:
+                cfg = _load_config()
+                cfg["llm_type"] = str(val).strip()
+                _save_config(cfg)
+            except Exception:
+                pass
+
+        llm_type.change(_on_llm_type_change, inputs=[llm_type])
+
+        # MeanFlowモデル選択時のステップ数自動アシスト
+        def _on_checkpoint_change(ckpt_val: str, current_steps: int):
+            ckpt_lower = str(ckpt_val).lower()
+            if "-mf" in ckpt_lower or "meanflow" in ckpt_lower:
+                return 4
+            elif current_steps == 4:
+                return 40
+            return current_steps
+
+        checkpoint.change(
+            _on_checkpoint_change,
+            inputs=[checkpoint, num_steps],
+            outputs=[num_steps]
+        )
+
         generate_btn.click(
+            _clear_previous_audios,
+            inputs=[],
+            outputs=[*out_audios, *merged_audios, *group_cols],
+        ).then(
             _run_generation,
             inputs=[
                 checkpoint, model_device, model_precision, codec_device, codec_precision,
-                enable_watermark, text, uploaded_audio, num_steps, num_candidates, seed_raw,
-                cfg_guidance_mode, cfg_scale_text, cfg_scale_speaker, cfg_scale_raw,
-                cfg_min_t, cfg_max_t, context_kv_cache, truncation_factor_raw,
-                rescale_k_raw, rescale_sigma_raw, speaker_kv_scale_raw,
-                speaker_kv_min_t_raw, speaker_kv_max_layers_raw,
+                enable_watermark, text, caption, accumulated_ref_state, seconds_raw, duration_scale,
+                num_steps, num_candidates, seed_raw,
+                cfg_guidance_mode, cfg_scale_text, cfg_scale_caption, cfg_scale_speaker, cfg_scale_raw,
+                cfg_min_t, cfg_max_t, t_schedule_mode, sway_coeff, context_kv_cache,
+                truncation_factor_raw, rescale_k_raw, rescale_sigma_raw,
+                speaker_kv_scale_raw, speaker_kv_min_t_raw, speaker_kv_max_layers_raw,
+                max_text_len_raw, max_caption_len_raw, lora_adapter_raw,
                 output_dir_input,
                 filename_pattern_input,
                 gemini_api_key,
@@ -1523,6 +1949,15 @@ def build_ui() -> gr.Blocks:
         codec_device.change(_on_codec_device_change, inputs=[codec_device], outputs=[codec_precision])
         load_model_btn.click(_load_model, inputs=[checkpoint, model_device, model_precision, codec_device, codec_precision, enable_watermark], outputs=[clear_cache_msg])
         clear_cache_btn.click(_clear_runtime_cache, outputs=[clear_cache_msg])
+        ref_wavs.change(
+            _on_add_ref_wavs,
+            inputs=[ref_wavs, accumulated_ref_state],
+            outputs=[*ref_preview_players, ref_status_msg, accumulated_ref_state, ref_wavs],
+        )
+        clear_ref_btn.click(
+            _on_clear_ref_wavs,
+            outputs=[*ref_preview_players, ref_status_msg, accumulated_ref_state, ref_wavs],
+        )
 
         # UIロード時にツールチップ設定、およびAPIキー入力欄のパスワード保存プロンプト抑制をJSで注入
         tooltip_js = """
