@@ -1,29 +1,46 @@
-# Irodori-TTS Enhanced Plus (v0.2.0-v4-enhance / Dev)
+# Irodori-TTS Enhanced Plus (v0.3.0-stable)
 
 [![Model](https://img.shields.io/badge/Model-HuggingFace-yellow)](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small)
 [![License: MIT](https://img.shields.io/badge/Code%20License-MIT-green.svg)](LICENSE)
 
-本リポジトリは、[Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS)（本家）の最新推論コア（**v4.1-Small, MeanFlow 4step, v4-Large**）を基盤に、有志の複数行対応スクリプト（第一世代エンハンス版）を経て、音質ノイズ対策・LLM感情絵文字アシスト・スレートUI刷新を施した **fxty2006 (CharanPoran)** による拡張開発プロジェクトです。
+本リポジトリは、[Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS)（本家）の最新推論コア（**v4.1-Small, MeanFlow 4step, v4-Large**）を基盤に、有志の複数行対応スクリプト（第一世代エンハンス版）を経て、音質ノイズ対策・LLM感情絵文字アシスト・スレートUI刷新・Speaker Inversion統合・モジュール分割リファクタリングを施した **Charanporan** による拡張開発プロジェクトです。
 
 ---
 
 ## 3つの系譜と機能比較表 (3 Versions Comparison)
 
-| 機能・仕様 | ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス版 | ③ 当・魔改造版 (Irodori-TTS-Enhanced-Plus) |
+| 機能・仕様 | ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス版 | ③ 当・魔改造版 (Irodori-TTS-Enhanced-Plus v0.3.0) |
 |---|---|---|---|
-| **作者 / 開発者** | Aratako 氏 | 有志コミュニティ非公式スクリプト | **fxty2006 (CharanPoran)** |
-| **スクリプト名** | `gradio_app.py` / `gradio_app_voicedesign.py` | `gradio_app_enhance.py` (初期) | **`gradio_app_enhance.py` (最新統合版)** |
-| **対象モデル** | v4.1-Small / MeanFlow / v4-Large / v3 | v3モデル中心 | **v4.1-Small / MeanFlow / v4-Large / v3 全対応** |
-| **テキスト入力** | 1行単一テキスト | 複数行一括連続生成 | **複数行一括連続生成 (最大50行)** |
-| **音声結合 (Merge)** | なし | あり (基本結合) | **あり (前後・行間無音秒数をミリ秒制御)** |
+| **作者 / 開発者** | Aratako 氏 | 有志コミュニティ非公式スクリプト | **Charanporan** |
+| **スクリプト名** | `gradio_app.py` / `gradio_app_voicedesign.py` | `gradio_app_enhance.py` (初期) | **`gradio_app_enhance.py` (Enhanced Plus)** |
+| **ブラウザタブ名** | `Irodori-TTS Gradio` | `Irodori-TTS Gradio` | **`【改造版】Irodori-TTS Enhanced Plus`** |
+| **対象モデル** | v4.1-Small / MeanFlow / v4-Large | v3モデル中心 | **v4.1-Small / MeanFlow / v4-Large 対応** |
+| **テキスト入力** | 1行単一テキスト | 複数行一括連続生成 (改行ループ) | **複数行一括連続生成 (最大20行)** |
+| **音声結合 (Merge)** | なし | あり (基本自動結合) | **あり (前後・行間無音秒数をミリ秒制御)** |
 | **音質・ノイズ対策** | なし | なし | **語尾フェードアウト (ブツ切り防止)**<br>**振幅トリミング (閾値 & マージンms)** |
-| **感情表現アシスト** | 手動絵文字入力 | Gemini 2.5 Flash のみ | **Gemini API (BLOCK_NONE) & Ollama (Local)**<br>**ワンタップ感情絵文字パレットUI** |
+| **感情表現アシスト** | 手動絵文字入力 | Gemini 2.5 Flash のみ | **Gemini API (最新モデル自動取得) & Ollama (Local)**<br>**効果名付き感情絵文字パレットUI** |
 | **Voice Design** | 単発Caption指定 | 非対応 | **行別動的感情切り替え (Line-by-Line Dynamic Emotion)** |
-| **推論速度** | 40step (RF) / 4step (MeanFlow) | 40step固定 | **MeanFlow 4step 自動切替対応 (超高速)** |
-| **発話時間予測** | 自動 Duration 推定 | 手動秒数固定 | **自動 Duration 推定 ＋ 手動微調整** |
-| **設定永続化** | なし (起動毎リセット) | なし | **`irodori_config.json` への自動保存・復元** |
+| **対応モデル / 生成ステップ** | 40step (通常) / 4step (MeanFlow) | 40step固定 (v3) | **通常モデル(40step) ＆ MeanFlow 4step(超高速 0.1秒台) 両対応** |
+| **発話時間予測** | 自動 Duration 推定 ＋ Duration Scale (0.5〜1.5) | 手動秒数固定 (30秒固定) | **自動 Duration 推定 ＋ Duration Scale (0.5〜1.5倍) を複数行へ完全統合** |
+| **話者埋め込み (Speaker Inversion)** | CLI / 公式UI単体 | 非対応 | **学習済み `*.speaker.safetensors` WebUI直接指定 ＆ `%filename%` 自動命名対応** |
+| **設定管理システム** | なし (起動毎リセット) | なし | **`defaults` / `saved` 2系統完全分離**<br>**各アコーディオン別の一括初期化リセット (確認付き)**<br>**全アコーディオン開閉状態の自動復元** |
+| **コード構造** | モノリシック構成 | モノリシック構成 | **完全独立モジュール分割構成 (ブロック化)** |
 | **フォルダ選択** | パス手動入力 | パス手動入力 | **Windows GUI フォルダ選択ダイアログ** |
 | **UIデザイン** | Gradio標準テーマ | Gradio標準テーマ | **カード型枠組み・スレートヘッダー帯**<br>**ダークモード / ライトモード完全両対応** |
+
+---
+
+## モジュール構造設計 (Architecture)
+
+保守性・拡張性を最大化するため、巨大化したスクリプトを機能ごとに独立したモジュールへ完全分割しています。
+
+- **`gradio_app_enhance.py`**: WebUI メインオーケストレーター（UI構築・推論パイプライン統括）
+- **`config_manager.py`**: 出荷時初期値（`defaults`）と作業値（`saved`）を完全分離した2系統設定JSON管理
+- **`audio_processor.py`**: 無音パディング・無音マージ・語尾線形フェードアウト・振幅トリミング・秒数計算
+- **`llm_client.py`**: Gemini API（最新モデル動的ソート取得）およびローカル Ollama 通信・絵文字処理
+- **`ui_components.py`**: 感情絵文字パレットおよびUIヘルパー部品
+- **`webui_theme.css`**: スレート系デザイン、ダーク/ライトモード両対応の外部スタイルシート
+
 
 ---
 
@@ -42,7 +59,7 @@
 
 ## 利用規約と倫理規定 (Ethics & License)
 
-- **ライセンス**: **MIT License** (`Copyright (c) 2026 Aratako` / `Copyright (c) 2026 fxty2006`)
+- **ライセンス**: **MIT License** (`Copyright (c) 2026 Aratako` / `Copyright (c) 2026 Charanporan`)
 - **倫理制限 (本家モデルカード準拠)**:
   1. **無断での音声クローンの禁止**: 実在人物（声優・著名人等）の音声を本人の明示的同意なくクローンしないこと。
   2. **欺瞞コンテンツの禁止**: ディープフェイクや虚偽情報の拡散を目的とした音声生成を行わないこと。
@@ -54,4 +71,4 @@
 ## 謝辞 (Acknowledgments)
 
 - **Aratako 氏**: 素晴らしい日本語音声合成モデル「Irodori-TTS」の開発およびオープンソース公開に深く感謝いたします。
-- **ymorisige 氏**: 複数行テキスト生成と音声マージの原型となる第一世代エンハンス版スクリプトを公開された有志開発者様に感謝いたします。
+- **第一世代エンハンス版 開発コミュニティの皆様**: 複数行テキスト生成と音声マージの原型となるスクリプトを公開された有志開発者の皆様に感謝いたします。

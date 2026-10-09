@@ -2,7 +2,7 @@
 cd /d "%~dp0"
 
 echo ===================================================
-echo [Irodori-TTS] Launching v4-Enhance WebUI...
+echo [Irodori-TTS] Launching Enhanced Plus WebUI (v0.3.0)...
 echo - Model Cache: %~dp0hf_cache
 echo - Output Dir : outputs
 echo - WebUI URL  : http://127.0.0.1:7860/?__theme=dark

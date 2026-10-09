@@ -221,3 +221,6 @@ outputs/
 data/
 irodori_config.json
 hf_cache/
+models/
+backup_*
+

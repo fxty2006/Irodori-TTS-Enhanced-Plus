@@ -255,6 +255,65 @@
             border: 1px solid rgba(219, 39, 119, 0.25);
         }
 
+        .tag-official {
+            background: rgba(16, 185, 129, 0.15);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+
+        .tag-enhance {
+            background: rgba(168, 85, 247, 0.15);
+            color: #d8b4fe;
+            border: 1px solid rgba(168, 85, 247, 0.35);
+        }
+
+        /* 目次 (Table of Contents) */
+        .toc-box {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 1.8rem 2.2rem;
+            margin: 2rem 0 3rem 0;
+            backdrop-filter: var(--glass-blur);
+        }
+        .toc-title {
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: #ffffff;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .toc-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 0.7rem;
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        .toc-item a {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.55rem 0.9rem;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 10px;
+            color: #cbd5e1;
+            text-decoration: none;
+            font-size: 0.85rem;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+        .toc-item a:hover {
+            background: rgba(168, 85, 247, 0.15);
+            border-color: rgba(168, 85, 247, 0.4);
+            color: #ffffff;
+            transform: translateY(-2px);
+        }
+
         .param-description {
             font-size: 0.92rem;
             color: #cbd5e1;
@@ -478,13 +537,12 @@
 
     <!-- ヘッダー -->
     <header>
-        <div class="logo-area">Irodori-TTS</div>
-        <h1>WebUI 画面構成別設定項目・公式解説ガイド</h1>
-        <p class="subtitle">公式仕様書（docs/parameters.md）および感情アノテーション定義（EMOJI_ANNOTATIONS.md）に基づき、音声生成に与える影響や効果を体系的に整理した公式ビジュアルガイドです。</p>
+        <div class="logo-area">Irodori-TTS Enhanced Plus</div>
+        <h1>WebUI 画面構成別設定項目・公式＆拡張機能 総合解説ガイド</h1>
+        <p class="subtitle">本家最新（v4.1-Small / MeanFlow 4step）の推論コアおよび第一世代の複数行生成を継承し、当環境で独自開発・追加した各種拡張機能（行別キャプション・ノイズ対策・ミリ秒無音結合・新設定アーキテクチャ）を網羅したビジュアルガイドです。</p>
         <div class="badge-container">
-            <span class="badge active">● v3.0 (最新モデル対応)</span>
-            <span class="badge">● EMOJI_ANNOTATIONS 準拠</span>
-            <span class="badge">● Dドライブローカル動作環境</span>
+            <span class="badge active">Version 0.3.0</span>
+            <span class="badge">Irodori-TTS v4.1 Base</span>
         </div>
     </header>
 
@@ -497,12 +555,279 @@
         </div>
     </div>
 
+    <!-- 目次 (Table of Contents) -->
+    <div class="toc-box">
+        <div class="toc-title">📑 クイックアクセス目次</div>
+        <ul class="toc-list">
+            <li class="toc-item"><a href="#section-enhance">🚀 機能拡張版 (Enhanced Plus)</a></li>
+            <li class="toc-item"><a href="#card-bat">・ 2大起動バッチの役割</a></li>
+            <li class="toc-item"><a href="#card-text">・ 複数行セリフ入力＆絵文字</a></li>
+            <li class="toc-item"><a href="#card-caption">・ Voice Design 声質キャプション</a></li>
+            <li class="toc-item"><a href="#card-duration">・ Duration推定＆話速スライダー</a></li>
+            <li class="toc-item"><a href="#card-meanflow">・ MeanFlow (4step) 超高速推論</a></li>
+            <li class="toc-item"><a href="#card-audio-process">・ ノイズ対策＆自動マージ結合</a></li>
+            <li class="toc-item"><a href="#card-output">・ 出力先＆設定自動保存</a></li>
+            <li class="toc-item"><a href="#card-speaker-inversion">・ Speaker Inversion 統合</a></li>
+            <li class="toc-item"><a href="#card-new-config">・ 新設定アーキテクチャ</a></li>
+            <li class="toc-item"><a href="#card-ref-audio">・ 複数参照音声アペンド</a></li>
+            <li class="toc-item"><a href="#section-official">🟢 本家公式 WebUI 画面構成</a></li>
+            <li class="toc-item"><a href="#section-emojis">🎨 感情・表現絵文字パレット</a></li>
+            <li class="toc-item"><a href="#section-tips">💡 音声調整テクニック＆推奨設定</a></li>
+            <li class="toc-item"><a href="#section-system">📊 仕様対照表</a></li>
+        </ul>
+    </div>
+
     <!-- ====================================================================================
-         SECTION 1: 標準 Irodori-TTS WebUI
+         SECTION 0: 最新魔改造版 (v4-Enhance) WebUI 完全解説
          ==================================================================================== -->
+    <div class="page-section-title" id="section-enhance" style="color: #a78bfa; border-bottom: 2px solid rgba(167, 139, 250, 0.4);">
+        🚀 機能拡張版 (Enhanced Plus v0.3.0) WebUI 画面構成・完全ガイド
+        <span style="color: #c084fc;">ブラウザタブ名: 【改造版】Irodori-TTS Enhanced Plus ／ 起動バッチ: run_irodori_enhanced_plus_webui.bat</span>
+    </div>
+
+    <!-- 0-1. 2大起動バッチの使い分け -->
+    <div class="card" id="card-bat" style="border: 1px solid rgba(167, 139, 250, 0.3); background: rgba(124, 58, 237, 0.05);">
+        <div class="ui-order-badge" style="background: linear-gradient(135deg, #a78bfa, #3b82f6);">起動ガイド</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">2大起動バッチの役割とワンクリック起動</span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-enhance">独自拡張</span>
+                </div>
+            </div>
+            <div class="param-description">
+                エクスプローラーから以下のバッチをダブルクリックするだけで、自動的に既定ブラウザが立ち上がります。<br>
+                ・🚀 <strong><code>run_irodori_enhanced_plus_webui.bat</code> (機能拡張版: Enhanced Plus)</strong>: 複数行一括生成、行別キャプション、絵文字感情パレット、話速スライダー、語尾フェード、無音結合、スレートUIが全て使える実用ワークステーションです。<br>
+                ・🏛️ <strong><code>run_irodori_official_v4_webui.bat</code> (本家公式最新版)</strong>: 本家公式の <code>gradio_app.py</code> をそのまま起動し、公式のシンプルな挙動を確認できます。
+            </div>
+        </div>
+    </div>
+
+    <!-- 0-2. テキスト入力と絵文字完全保持 -->
+    <div class="card" id="card-text">
+        <div class="ui-order-badge">1. 複数行セリフ入力 ＆ 感情絵文字パレット</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Text <span class="original-name">(複数行一括入力 / 最大20行)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-enhance">エンハンス版継承機能</span>
+                    <span class="meta-tag tag-default">最大20行</span>
+                </div>
+            </div>
+            <div class="param-description">
+                改行で区切られたセリフ文章を入力すると、第一世代エンハンス版から継承された改行ループ処理により各行ごとに独立して音声を連続自動生成します（最大20行まで。21行目以降は自動切り捨て）。<br>
+                <strong>★効果名付きカスタム感情絵文字パレット</strong>: ModernBERTの仕様に基づき、テキスト内の絵文字（😃, 😭, 😠 等）はモデルへそのまま渡され、息継ぎや抑揚の変化を生み出します。入力枠上部のワンタップ感情パレットにより、手軽に絵文字を挿入できます（見やすい日本語ラベル付き）。
+            </div>
+        </div>
+    </div>
+
+    <!-- 0-3. Voice Design キャプション設定 -->
+    <div class="card" id="card-caption">
+        <div class="ui-order-badge" style="background: linear-gradient(135deg, #f472b6, #a78bfa);">2. Voice Design 声質キャプション（行別・インライン）</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Caption <span class="original-name">(行別1対1割り当て ＆ [caption: ...] インライン構文)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-enhance">独自拡張</span>
+                </div>
+            </div>
+            <div class="param-description">
+                声の年齢層やキャラクター性（例: 「落ち着いた大人の女性の声」「低音の男性の声」）をテキスト指示で指定します。参照音声がない場合は、この指示のみでオリジナル声質を生成します。<br>
+                <strong>★行別キャプション割り当ての優先順位</strong>:
+                <ol style="margin-top: 0.5rem; margin-bottom: 0.8rem; padding-left: 1.5rem; font-size: 0.88rem; color: #cbd5e1;">
+                    <li><strong>優先度1 (最優先)</strong>: テキスト行内に <code>[caption: ...]</code> と書かれた行は、その指定を最優先で適用（本文からタグのみ除去）。</li>
+                    <li><strong>優先度2</strong>: Caption欄が複数行ある場合、テキストの各行（1行目, 2行目…）に対応するキャプション行を1対1で自動割り当て。</li>
+                    <li><strong>優先度3</strong>: Caption欄が1行のみの場合は、全行共通のベース声質として適用。</li>
+                </ol>
+                <strong>💡 Caption指定のコツ（効きやすい指示と効きにくい指示）</strong>:
+                <ul style="margin-top: 0.3rem; padding-left: 1.5rem; font-size: 0.85rem; color: #94a3b8;">
+                    <li><strong>◎ 効きやすい指示 (話者プロファイル)</strong>: 「落ち着いた大人の男性の声」「明るく高い声の若い女性」「低音の男性の声」「幼い少女風の声」など、性別・年齢・基本的な声の高さに関する指示は明瞭に声質が変化します。</li>
+                    <li><strong>△ 効きにくい指示 (感情・演技・話速)</strong>: 「怒りに震える叫び声」「早口でまくしたてる」「囁き声」などの感情演技や発話速度の指示は、モデルの学習特性上変化が小さくなります（話速はDuration Scaleスライダーでの調整を推奨）。</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- 0-4. Duration & 話速スライダー -->
+    <div class="card" id="card-duration">
+        <div class="ui-order-badge">3. Duration（発話秒数）自動推定 ＆ 話速スライダー</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Duration Scale <span class="original-name">(話速スライダー: 0.5 〜 1.5)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-official">本家機能</span>
+                    <span class="meta-tag tag-default">デフォルト: 1.0</span>
+                    <span class="meta-tag tag-range">0.5 〜 1.5</span>
+                </div>
+            </div>
+            <div class="param-description">
+                <strong>固定30秒（FIXED_SECONDS）の完全撤廃</strong>: モデル内蔵の Duration Predictor が、入力テキストの文字数と内容から最適な発話秒数をミリ秒単位で自動推定します。<br>
+                話速スライダーを動かすことで、自然なイントネーションを保ったまま「早口（0.8倍秒）」や「ゆっくり（1.2倍秒）」へと自在に発話速度をコントロールできます。<br>
+                ※発話秒数に対する乗数のため、<strong>数値を小さくするほど早口（秒数短縮）</strong>になり、<strong>数値を大きくするほどゆっくり（秒数伸長・間延び）</strong>になります。
+            </div>
+            <div class="visual-bar">
+                <div class="visual-fill" style="width: 50%; background: linear-gradient(90deg, #3b82f6, #a78bfa);"></div>
+                <div class="visual-pointer" style="left: 50%;"></div>
+            </div>
+            <div class="visual-labels">
+                <span>0.5 (早口 / 2.0倍速)</span>
+                <span>1.0 (標準話速)</span>
+                <span>1.5 (ゆっくり / 0.67倍速)</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 0-5. MeanFlow 4step 超高速推論 -->
+    <div class="card" id="card-meanflow" style="border: 1px solid rgba(59, 130, 246, 0.4);">
+        <div class="ui-order-badge" style="background: linear-gradient(135deg, #3b82f6, #06b6d4);">4. MeanFlow (4step) 超高速推論モデル</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Num Steps 自動切替アシスト</span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-official">本家モデル機能</span>
+                    <span class="meta-tag tag-enhance">4step自動切替</span>
+                </div>
+            </div>
+            <div class="param-description">
+                最新の蒸留技術により、従来の通常モデルが 40ステップ（約1〜2秒）要していたサンプリングを、<strong>わずか 4ステップ（約0.1秒台）</strong> で同等品質のまま生成可能です。<br>
+                Checkpoint欄のドロップダウンリストから <code>-MF</code>（例: <code>Aratako/Irodori-TTS-v4.1-Small-MF</code>）を選択すると、UIの Num Steps が自動で「4」に切り替わり、超高速モードで推論が実行されます。
+            </div>
+        </div>
+    </div>
+
+    <!-- 0-6. 音質ノイズ対策 ＆ 自動マージ結合 -->
+    <div class="card" id="card-audio-process">
+        <div class="ui-order-badge">5. 音質ノイズ対策 ＆ 自動音声マージ結合（Merge）</div>
+        
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">語尾フェードアウト <span class="original-name">(tail_fade_enabled / tail_margin_seconds)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-enhance">独自拡張</span>
+                    <span class="meta-tag tag-default">初期値: OFF / 0.25秒</span>
+                </div>
+            </div>
+            <div class="param-description">
+                発話終了の末尾に滑らかな線形フェードアウトを適用し、TTS特有の語尾プツッ音や息継ぎノイズを消去します。フェード秒数は 0.05〜1.0 秒でミリ秒調整可能です。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">振幅トリミング <span class="original-name">(trim_threshold / trim_margin_ms)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-enhance">独自拡張</span>
+                    <span class="meta-tag tag-default">初期値: 0.001 / 20ms</span>
+                    <span class="meta-tag tag-range">閾値: 0.0〜0.01 / 余白: 0〜200ms</span>
+                </div>
+            </div>
+            <div class="param-description">
+                生成波形の前後に生じる微細な環境ノイズや無音区間を振幅閾値（0.001、調整範囲: 0.0〜0.01、刻み 0.0005）で自動カットします（※0.0に設定するとトリミングが無効化されます）。さらに、発話開始・終了前後に安全余白マージン（20ms、調整範囲: 0〜200ms、刻み 5ms）を残して滑らかにフェード処理し、発音の頭切れを防止します。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">個別ファイル用無音パディング <span class="original-name">(pad_silence_front_sec / pad_silence_back_sec)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-enhance">独自拡張</span>
+                    <span class="meta-tag tag-default">初期値: 0.0秒 / 0.0秒</span>
+                </div>
+            </div>
+            <div class="param-description">
+                各行ごとに書き出される個別WAVファイルの先頭・末尾に挿入する無音秒数（0.0〜5.0秒）を指定します。
+            </div>
+        </div>
+
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">結合時無音コントロール ＆ 自動マージ <span class="original-name">(merge_silence_sec / merge_silence_front_sec / merge_silence_back_sec)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-enhance">独自拡張</span>
+                    <span class="meta-tag tag-default">行間初期値: 0.5秒</span>
+                </div>
+            </div>
+            <div class="param-description">
+                全行の生成完了後、すべてのセリフを指定した行間無音（デフォルト0.5秒）および全体先頭・末尾無音でシームレスに結合したマスター音声（<code>irodori_MERGED_*.wav</code>）を自動生成します。
+            </div>
+        </div>
+    </div>
+
+    <!-- 0-7. 出力先統一と設定自動保存 -->
+    <div class="card" id="card-output">
+        <div class="ui-order-badge">6. 出力先設定 ＆ ファイル命名マクロ</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Output Directory & Filename Pattern <span class="original-name">(output_dir / filename_pattern)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-enhance">独自拡張</span>
+                    <span class="meta-tag tag-default">デフォルト: outputs / %date%_%time%_%filename%</span>
+                </div>
+            </div>
+            <div class="param-description">
+                すべての生成音声は指定した出力フォルダへ自動保存されます。📂ボタンによるエクスプローラー風フォルダ選択ダイアログに対応。<br>
+                ファイル名パターン内に <code>%date%</code>, <code>%time%</code>, <code>%filename%</code>（参照音声ファイル名）を含めることで、整理しやすい命名が自動適用されます。
+            </div>
+        </div>
+    </div>
+
+    <!-- 0-8. Speaker Inversion 完全統合 -->
+    <div class="card" id="card-speaker-inversion" style="border: 1px solid rgba(16, 185, 129, 0.4);">
+        <div class="ui-order-badge" style="background: linear-gradient(135deg, #10b981, #06b6d4);">7. Speaker Inversion 埋め込み読み込み（実験的オプション）</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Speaker Embedding Upload <span class="original-name">(.speaker.safetensors)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-official">本家モデル機能</span>
+                    <span class="meta-tag tag-enhance">UIアップロード枠移植</span>
+                </div>
+            </div>
+            <div class="param-description">
+                本家学習スクリプト（<code>train.py</code>）で抽出したキャラクター話者埋め込みトークン（<code>*.speaker.safetensors</code>）をWebUI上に直接指定（ドラッグ＆ドロップまたはファイルパス入力）して推論へ適用できます（※参照音声アップロードとは排他利用）。
+            </div>
+        </div>
+    </div>
+
+    <!-- 0-9. 新設定アーキテクチャ ＆ 一括リセット -->
+    <div class="card" id="card-new-config" style="border: 1px solid rgba(245, 158, 11, 0.4);">
+        <div class="ui-order-badge" style="background: linear-gradient(135deg, #f59e0b, #ef4444);">8. 新設定アーキテクチャ ＆ 2系統リセット管理</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">defaults / saved 2系統分離 ＆ セクション別一括初期化</span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-enhance">独自拡張</span>
+                </div>
+            </div>
+            <div class="param-description">
+                ・<strong>各スライダー右端の「↺」アイコン (前回値復元)</strong>: スライダーを調整した後、「前回の設定値に戻したい」という時にワンタップで前回の作業値（前回Generate時のsave値）へ復元します。<br>
+                ・<strong>アコーディオン下部の「🔄 一括リセット」ボタン (出荷時初期化)</strong>: 設定を色々変更して初期状態に戻したい時に、誤操作防止ダイアログ（OK/キャンセル）を経て、そのセクション全体を出荷時推奨初期値（defaults値）へ安全に一括リセットします。<br>
+                ・<strong>全設定値およびアコーディオン開閉状態の自動記憶・復元</strong>: 前回作業時の各種スライダー設定値やテキスト、各アコーディオンの開閉状態を <code>irodori_config.json</code> に自動記憶し、次回起動時に忠実に復元します。
+            </div>
+        </div>
+    </div>
+
+    <!-- 0-10. 複数参照音声の順次追加 ＆ 全クリア -->
+    <div class="card" id="card-ref-audio">
+        <div class="ui-order-badge" style="background: linear-gradient(135deg, #8b5cf6, #ec4899);">9. 複数参照音声の順次追加（アペンド）・プレビュー・全クリア</div>
+        <div class="parameter-block">
+            <div class="param-header">
+                <span class="param-name">Reference Audio Append & Clear <span class="original-name">(最大10枠プレビュー)</span></span>
+                <div class="param-meta">
+                    <span class="meta-tag tag-enhance">独自拡張</span>
+                </div>
+            </div>
+            <div class="param-description">
+                ・<strong>ファイルの順次追加（アペンド）</strong>: 複数回に分けて参照音声を選択・追加しても過去のファイルが消えず、末尾へ安全に蓄積されます。<br>
+                ・<strong>最大10枠プレビュー</strong>: 読み込まれた参照音声は最大10件まで専用プレイヤーで即座に個別試聴が可能。<br>
+                ・<strong>ワンタップ全クリア</strong>: 「🗑️ 参照音声を全クリア」ボタンにより、1クリックで全参照音声をリセットできます。<br>
+                ・💡 <strong>操作のTips（エクスプローラー推奨）</strong>: ブラウザ画面への大量ファイル同時ドラッグ＆ドロップは一時的に動作が重くなる場合があるため、複数音声の一括追加時はファイル選択枠をクリックして「エクスプローラーから複数選択」して開くことを推奨します。
+            </div>
+        </div>
+    </div>
+
     <div class="page-section-title">
-        🟢 1. 標準 Irodori-TTS WebUI 画面構成
-        <span>起動スクリプト: gradio_app.py (音声クローンモデル用)</span>
+        🟢 1. 本家公式 最新統合 WebUI 画面構成
+        <span>起動スクリプト: gradio_app.py (公式単発生成モデル用)</span>
     </div>
 
     <!-- 1. モデルロード部 -->
@@ -517,7 +842,8 @@
                 </div>
             </div>
             <div class="param-description">
-                ロードするローカルの `.pt` または `.safetensors` チェックポイントを指定、または Hugging Face リポジトリ ID を指定します。
+                ドロップダウンリストから公式モデル（Small / Small-MF / Large 等）またはローカルのチェックポイント（<code>checkpoint_*.safetensors</code>）を選択します。<br>
+                ※<strong>リスト外のモデルを使用する場合</strong>: 入力枠内をクリックして文字を編集し、モデルファイルの<strong>フルパス（例: <code>D:\models\my_model.safetensors</code>）</strong>、または Hugging Face リポジトリ ID を直接手入力して指定することも可能です。
             </div>
         </div>
 
@@ -577,7 +903,7 @@
                 </div>
             </div>
             <div class="param-description">
-                モデル計算時の演算精度を指定します。CUDA 推論環境において、`bf16` は対応するGPU（RTX 30世代以降など）でメモリ使用量を削減し、推論処理を大幅に高速化できます。CPUでは `fp32` が推奨されます。
+                モデル計算時の演算精度を指定します。出荷時初期値は最も広範なGPU環境で動作する互換性重視の <code>fp32</code> ですが、RTX 30/40シリーズ（特にRTX 4090環境等）でCUDA推論を行う場合は、<code>bf16</code> を選択することでVRAM使用量を削減し、推論を大幅に高速化できます（推奨）。一方、CPU推論時は <code>fp32</code> が推奨されます。
             </div>
             <div class="visual-dropdown">
                 <span class="dropdown-option selected">fp32</span>
@@ -629,7 +955,7 @@
                 </div>
             </div>
             <div class="param-description">
-                音声合成させたい日本語のテキスト文章を指定します。チェックポイントのテキストトークナイザーによりトークン化されて処理されます。
+                音声合成させたい日本語のテキスト文章を指定します（改行区切りで複数行入力可能）。※最大20行までに制限されており、21行目以降を入力しても出力されず、自動的に切り捨てられます。
             </div>
         </div>
     </div>
@@ -643,19 +969,8 @@
                 <span class="param-name">Reference Audio <span class="original-name">(ref_wav)</span></span>
             </div>
             <div class="param-description">
-                話者・スタイルのクローニングのソースとなる参照音声（WAV/MP3等）をアップロードします。BGMやノイズ、複数話者の声が混入していない、3秒〜10秒程度のクリーンなスタジオ録音を強く推奨します。
-            </div>
-        </div>
-
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">No Reference <span class="original-name">(no_ref)</span></span>
-                <div class="param-meta">
-                    <span class="meta-tag tag-default">デフォルト: False (OFF)</span>
-                </div>
-            </div>
-            <div class="param-description">
-                この項目を有効化（True）に設定すると、アップロードした参照音声を完全に無視して、モデル内蔵の標準声質で音声の合成を実行します。
+                話者・スタイルのクローニングのソースとなる参照音声（WAV/MP3等）をアップロードします。BGMやノイズ、複数話者の声が混入していない、クリアな音源を推奨します。<br>
+                ※参照音声および話者埋め込みを一切指定しない場合は、モデル内蔵の標準声質（Base Speaker）で音声が合成されます。
             </div>
         </div>
     </div>
@@ -734,10 +1049,11 @@
                 <span class="param-name">Num Candidates <span class="original-name">(num_candidates)</span></span>
                 <div class="param-meta">
                     <span class="meta-tag tag-default">デフォルト: 1</span>
+                    <span class="meta-tag tag-range">1 〜 3</span>
                 </div>
             </div>
             <div class="param-description">
-                1回のリクエストに対して同時に生成する音声の候補数です。複数生成する場合、VRAMの空き容量にご注意ください。
+                1行あたりに生成する候補系列（バッチ）の数です（旧版では最大10でしたが、当環境ではGPU負荷・メモリ消費を考慮し最大3系列に最適化されています）。候補数を増やすと各行ごとに複数のバリエーションが生成され、マージ音声も候補系列ごとに作成されます。
             </div>
         </div>
 
@@ -761,7 +1077,7 @@
                 </div>
             </div>
             <div class="param-description">
-                生成音声の長さを手動で指定（秒数）します。v3以降のモデルでは、ここを空白のままにしておくことで、組み込まれた duration predictor (発話時間予測器) がテキストから最適な長さを自動推定します。
+                生成音声の長さを手動で指定（秒数）します。空欄のままにしておくことで、組み込まれた duration predictor (発話時間予測器) がテキストから最適な長さを自動推定します。
             </div>
         </div>
 
@@ -1012,212 +1328,10 @@
     </div>
 
     <!-- ====================================================================================
-         SECTION 2: VoiceDesign-TTS WebUI
-         ==================================================================================== -->
-    <div class="page-section-title">
-        💖 2. VoiceDesign-TTS WebUI 画面構成
-        <span>起動スクリプト: gradio_app_voicedesign.py (声質プロンプト生成モデル用)</span>
-    </div>
-
-    <!-- 1. モデルロード部 -->
-    <div class="card">
-        <div class="ui-order-badge">1. モデルロードエリア</div>
-        
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">Checkpoint <span class="original-name">(checkpoint)</span></span>
-            </div>
-            <div class="param-description">
-                VoiceDesign用のチェックポイント（`irodori_tts_600m_v3_voicedesign.safetensors`）のローカルパスまたは Hugging Face レポジトリIDを指定します。
-            </div>
-        </div>
-
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">Load Model / Unload Model / Model Status</span>
-            </div>
-            <div class="param-description">
-                モデルのロード、アンロード（メモリ解放）、およびステータス確認を行うためのコントロールエリアです。
-            </div>
-        </div>
-    </div>
-
-    <!-- 2. デバイス＆精度設定部 -->
-    <div class="card">
-        <div class="ui-order-badge">2. デバイス＆精度設定エリア</div>
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">Model Device / Model Precision</span>
-            </div>
-            <div class="param-description">
-                TTSモデルの計算デバイスと演算精度（デフォルト: `fp32`）を設定します。
-            </div>
-        </div>
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">Codec Device / Codec Precision</span>
-            </div>
-            <div class="param-description">
-                DACVAEデコーダーの計算デバイスと演算精度（デフォルト: `fp32`）を設定します。
-            </div>
-        </div>
-    </div>
-
-    <!-- 3. テキスト入力部 -->
-    <div class="card">
-        <div class="ui-order-badge">3. テキスト入力エリア</div>
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">Text <span class="original-name">(text)</span></span>
-            </div>
-            <div class="param-description">
-                音声合成させたいセリフ文章を入力します。
-            </div>
-        </div>
-    </div>
-
-    <!-- 4. キャプションプロンプト入力部 -->
-    <div class="card">
-        <div class="ui-order-badge" style="background: linear-gradient(135deg, var(--accent), var(--primary));">4. 声質デザインプロンプトエリア (VoiceDesign専用)</div>
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name" style="color: #f472b6;">Caption / Style Prompt <span class="original-name">(caption)</span></span>
-            </div>
-            <div class="param-description">
-                生成したい話者のキャラクター性、話し方の特徴、年齢層、および音声収録環境の音響特性（部屋の響きやノイズレベルなど）を指示文として記述します。<br>
-                <strong>公式仕様</strong>: VoiceDesignチェックポイントにおいてのみ機能する重要な入力条件です。
-            </div>
-        </div>
-    </div>
-
-    <!-- 5. 参照音声指定部 -->
-    <div class="card">
-        <div class="ui-order-badge">5. 参照音声指定エリア</div>
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">Reference Audio Upload / No Reference</span>
-            </div>
-            <div class="param-description">
-                VoiceDesignモデルでも、外部の参照音声（`ref_wav`）をアップロードして声質クローン特徴を適用しつつ、キャプション指示（スタイル）をブレンドして音声生成することができます。純粋に文章指示だけで声を作る場合は、**`No Reference`** を有効（True）にします。
-            </div>
-        </div>
-    </div>
-
-    <!-- 6. 拡散時間スケジュール設定部 -->
-    <div class="card">
-        <div class="ui-order-badge">6. 拡散時間スケジュール設定エリア</div>
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">Time Schedule / Sway Coeff</span>
-            </div>
-            <div class="param-description">
-                RF Euler サンプリング時の timestep スケジュール（`linear` または `sway`）とその調整係数です。
-            </div>
-        </div>
-    </div>
-
-    <!-- 7. 品質・時間・話速設定部 -->
-    <div class="card">
-        <div class="ui-order-badge">7. 品質・時間・話速コントロールエリア</div>
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">Num Steps / Num Candidates / Seed / Seconds / Duration Scale</span>
-            </div>
-            <div class="param-description">
-                ステップ数（標準40）、生成候補数、乱数シード、発話秒数、話速スケールのコントロールパラメータ群です。
-            </div>
-        </div>
-    </div>
-
-    <!-- 8. CFG ガイダンス調整部（Caption CFG追加） -->
-    <div class="card">
-        <div class="ui-order-badge" style="background: linear-gradient(135deg, var(--accent), var(--primary));">8. ガイダンススケール（CFG）調整エリア (Caption CFG追加)</div>
-        
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name" style="color: #f472b6;">CFG Scale Caption <span class="original-name">(cfg_scale_caption)</span></span>
-                <div class="param-meta">
-                    <span class="meta-tag tag-special">VoiceDesign専用</span>
-                    <span class="meta-tag tag-default">デフォルト: 4.0</span>
-                    <span class="meta-tag tag-range">0.0 〜 10.0</span>
-                </div>
-            </div>
-            <div class="param-description">
-                入力した「声質指示（キャプション）」のテキストにどれだけ強く声を強制して近づけるかの強度です。高すぎると音声品質に歪みや破綻が生じます。
-            </div>
-            <div class="visual-bar">
-                <div class="visual-fill" style="width: 40%; background: linear-gradient(90deg, var(--accent), var(--primary));"></div>
-                <div class="visual-pointer" style="left: 40%; border-color: var(--accent); box-shadow: 0 0 10px var(--accent-glow);"></div>
-            </div>
-            <div class="visual-labels">
-                <span>0.0 (無視)</span>
-                <span>4.0 (推奨標準)</span>
-                <span>10.0 (破綻)</span>
-            </div>
-        </div>
-
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">CFG Guidance Mode / CFG Scale Text / CFG Scale Speaker / CFG Scale Override / CFG Min t / CFG Max t</span>
-            </div>
-            <div class="param-description">
-                各入力条件のガイダンス適用ロジックおよび強度（Text / Speaker）、およびCFGが適用される時間ステップ閾値の設定項目です。
-            </div>
-        </div>
-    </div>
-
-    <!-- 9. 詳細・実験的パラメータ部（トークン制限追加） -->
-    <div class="card">
-        <div class="ui-order-badge">9. 詳細 ＆ 実験的パラメータエリア (トークン制限追加)</div>
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">Max Text Len <span class="original-name">(max_text_len_raw)</span></span>
-            </div>
-            <div class="param-description">
-                入力テキストトークンの最大長です。これを超える長さのテキストは切り詰められます。通常は空白（モデルメタデータ設定を継承、または 256）に設定されます。
-            </div>
-        </div>
-
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name" style="color: #f472b6;">Max Caption Len <span class="original-name">(max_caption_len_raw)</span></span>
-                <div class="param-meta">
-                    <span class="meta-tag tag-special">VoiceDesign専用</span>
-                </div>
-            </div>
-            <div class="param-description">
-                入力声質キャプションプロンプトのトークン最大長制限値です。通常は空白（モデルメタデータ設定を継承）にします。
-            </div>
-        </div>
-
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">Context KV Cache / Speaker KV Scale / Speaker KV Min t / Speaker KV Max Layers / Truncation Factor / Rescale k / Rescale Sigma / LoRA Adapter</span>
-            </div>
-            <div class="param-description">
-                モデルの推論を制御するキャッシュスイッチ、話者再現性向上スケーリング（K/V）、初期ノイズスケーリング、および LoRA アダプター設定項目群です。
-            </div>
-        </div>
-    </div>
-
-    <!-- 10. 実行＆出力ログ・タイミング -->
-    <div class="card">
-        <div class="ui-order-badge">10. 実行 ＆ 各種出力プレイヤー</div>
-        <div class="parameter-block">
-            <div class="param-header">
-                <span class="param-name">Generate / Run Log / Timing / Audio Player</span>
-            </div>
-            <div class="param-description">
-                音声合成ボタンと、実行状況を示すシステムログ、推論詳細計測値、および生成した音声ファイルを試聴・保存するプレイヤー項目です。
-            </div>
-        </div>
-    </div>
-
-    <!-- ====================================================================================
-         SECTION 3: EMOJI ANNOTATIONS
+         SECTION 2: EMOJI ANNOTATIONS
          ==================================================================================== -->
     <section class="emoji-section">
-        <div class="section-title">🎭 絵文字アノテーション（両UI共通：感情・抑揚・音響制御コード）</div>
+        <div class="section-title">🎭 感情・発声制御絵文字コード（抑揚・息継ぎ・音響演出）</div>
         <p class="subtitle" style="text-align: left; margin-bottom: 1.5rem;">合成テキストの中に以下の絵文字を埋め込むだけで、生成される音声に感情や呼吸音、部屋の反響効果（リバーブ）を直接演出することができます。<strong>同じ絵文字を複数並べることで、その効果を強めることができます（例: 「うわぁぁぁ😭😭😭」と並べると、泣き・悲しみの表現が大幅に強調されます）。</strong></p>
         
         <div class="emoji-grid">
@@ -1416,17 +1530,18 @@
             </ul>
         </div>
         <div class="tips-card">
-            <div class="section-title">🎤 クローン再現度を最大化するリファレンス音声の要件</div>
+            <div class="section-title">🎤 クローン再現度を最大化するリファレンス音声の要件 (v4マルチリファレンス対応)</div>
             <ul class="tips-list">
-                <li><strong>理想的な長さは3秒〜10秒程度</strong><br>短すぎると特徴の学習が不足し、長すぎると不要な環境ノイズを取り込むリスクが増します。5秒前後のクリアな発話が最も安定した音声クローンを提供します。</li>
+                <li><strong>複数音源（マルチリファレンス）の組み合わせ</strong><br>v4推論コアでは、複数の参照音声をLatent空間上で連結して特徴を抽出できます。トーンや感情の異なる短い音声（各3秒〜5秒程度）を複数本（合計10〜20秒程度）登録することで、単一音声よりも豊かな抑揚と安定した話者特徴を再現可能です。（※合計が30秒を超えると自動トリミングされます）</li>
                 <li><strong>バックグラウンドノイズやBGMの完全な排除</strong><br>参照音声にBGM、空調音、マイクのホワイトノイズ、他人の声が混ざっていると、拡散モデルはそれらも「声の固有の特徴」として忠実に再現しようとするため、生成音が著しく劣化します。スタジオ録音等の極力クリーンな音源を使用してください。</li>
+                <li><strong>複数ファイルの一括指定時はエクスプローラー推奨</strong><br>ブラウザ画面への大量ファイル同時ドラッグ＆ドロップはUI負荷が高くなる場合があるため、複数音声を追加する際はファイル選択枠をクリックして「エクスプローラーから複数選択」して開くことを推奨します。</li>
             </ul>
         </div>
     </div>
 
     <!-- フッター -->
     <footer>
-        <p>© 2026 Irodori-TTSローカル導入検証プロジェクト - Dドライブ独立検証環境</p>
+        <p>© 2026 Irodori-TTS Enhanced Plus プロジェクト</p>
         <p style="margin-top: 0.5rem; opacity: 0.6;">※本ドキュメントは公式の公開ドキュメント（README.md / EMOJI_ANNOTATIONS.md / docs/parameters.md）の物理データに基づいて正確に作成されました。</p>
     </footer>
 

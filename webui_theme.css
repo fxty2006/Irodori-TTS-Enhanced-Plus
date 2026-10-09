@@ -1,0 +1,294 @@
+.custom-emoji-palette-grid {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    max-height: 200px;
+    overflow-y: auto;
+    padding: 8px 0;
+}
+.dark .custom-emoji-button {
+    background: #6b7280 !important;
+    border: 1px solid #9ca3af !important;
+    color: #ffffff !important;
+}
+.dark .custom-emoji-button:hover {
+    background: #9ca3af !important;
+}
+.custom-emoji-button {
+    background: rgba(0, 0, 0, 0.05);
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    border-radius: var(--button-small-radius, 6px);
+    font-size: 13px;
+    padding: 5px 10px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--body-text-color);
+    transition: all 0.15s ease;
+}
+.custom-emoji-button:hover {
+    background: rgba(0, 0, 0, 0.1);
+}
+#gemini-api-key input, #gemini-api-key textarea {
+    -webkit-text-security: disc !important;
+    text-security: disc !important;
+}
+/* Gradio全体の余白・パディングを高密度・コンパクトに上書き（フォントサイズ等は維持） */
+.gradio-container {
+    --layout-gap: 6px !important;
+    --block-padding: 6px 10px !important;
+    --container-padding: 8px !important;
+    --form-gap-width: 6px !important;
+    --panel-border-width: 1px !important;
+    --checkbox-label-padding: 4px 8px !important;
+    --slider-range-height: 4px !important;
+    --button-large-padding: 6px 12px !important;
+    --button-small-padding: 2px 6px !important;
+}
+.gradio-container .accordion-trigger {
+    padding: 6px 10px !important;
+}
+.gradio-container .accordion-content {
+    padding: 8px !important;
+}
+
+.gradio-container input[type="text"], 
+.gradio-container input[type="number"], 
+.gradio-container textarea {
+    padding: 6px 10px !important;
+}
+.gradio-container input[type="text"], 
+.gradio-container input[type="number"], 
+.gradio-container textarea {
+    font-size: 14px !important;
+}
+
+/* スライダー破壊CSS（.trim-slider-container等）は完全に撤廃しました */
+.gradio-container .slider-input {
+    padding: 4px 8px !important;
+    margin-bottom: 2px !important;
+}
+
+/* Audioプレイヤー全体の高さをスリム化し、かつ横スクロールバー出現時の秒数隠れを完全防止 */
+.gradio-container .audio-container {
+    padding-bottom: 20px !important; /* コントロール下側に20pxのクッションを保証し、秒数の潰れ・めり込みを防止 */
+}
+.gradio-container .waveform-container {
+    height: 48px !important; /* 波形自体の高さを48pxにスリム制限 */
+    margin-bottom: 12px !important; /* 横スクロールバーが最下部に出現した際、秒数表示を上から覆い隠さないように12pxの余白を強制確保 */
+}
+/* 再生ボタン操作バー（.controls）の上下の無駄なデッドスペースを徹底排除 */
+.gradio-container .controls {
+    height: 36px !important; /* コントローラー自体の高さを36pxに制限し、再生ボタン上下の無駄な肉厚スペースを消滅 */
+    padding: 0px 8px !important;
+    margin-top: 0px !important; /* 波形との間の隙間をゼロにして密着 */
+}
+
+/* 各候補グループのアコーディオンを美しく囲む枠線と背景（余白を最小化） */
+.candidate-group-box {
+    border: 1px solid var(--border-color-accent, #3e4451) !important;
+    border-radius: 8px !important;
+    padding: 10px !important;
+    margin-bottom: 8px !important;
+    background-color: var(--block-background-fill, #1b1e24) !important;
+}
+/* 個別プレイヤー群（横並びGrid）のクラス指定 */
+.audio-results-grid-cand {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
+    gap: 6px !important;
+}
+.audio-results-grid-cand .hidden,
+.gradio-container .hidden {
+    display: none !important;
+}
+/* 個別プレイヤー群（小窓）の生成中ローディング枠・スピナーを完全非表示化（Merge窓および画面上部進捗バーに一本化） */
+.audio-results-grid-cand [data-testid="loading-status"],
+.audio-results-grid-cand .generating,
+.audio-results-grid-cand .loading,
+.audio-results-grid-cand .loading-status,
+.audio-results-grid-cand .loading-spinner,
+.audio-results-grid-cand .wrap.default {
+    display: none !important;
+}
+/* 個別プレイヤー群（小窓）およびマージ窓の中で、音声波形を持たない空枠（未生成枠・クリア直後枠）をブラウザ側で100%完全非表示・消去 */
+.audio-results-grid-cand > div:not(:has(.waveform-container)),
+.cand-audio-player:not(:has(.waveform-container)),
+.merged-audio-player:not(:has(.waveform-container)) {
+    display: none !important;
+}
+/* --- アコーディオン決定的一括強烈化CSS --- */
+.dark .custom-accordion-box,
+.dark .gradio-container label.custom-accordion-box {
+    background-color: #1e293b !important;
+    background: #1e293b !important;
+    border: 2px solid #0284c7 !important;
+    border-left: 8px solid #38bdf8 !important;
+    border-radius: 8px !important;
+    color: #ffffff !important;
+    margin-top: 10px !important;
+    margin-bottom: 8px !important;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4) !important;
+}
+
+.dark .custom-accordion-box summary,
+.dark .custom-accordion-box summary *,
+.dark .custom-accordion-box .label-wrap,
+.dark .custom-accordion-box .label-wrap *,
+.dark .custom-accordion-box span {
+    color: #ffffff !important;
+    font-size: 15px !important;
+    font-weight: 800 !important;
+}
+
+body:not(.dark) .custom-accordion-box,
+body:not(.dark) .gradio-container label.custom-accordion-box {
+    background-color: #e2e8f0 !important;
+    background: #e2e8f0 !important;
+    border: 2px solid #0284c7 !important;
+    border-left: 8px solid #0284c7 !important;
+    border-radius: 8px !important;
+    color: #0f172a !important;
+    margin-top: 10px !important;
+    margin-bottom: 8px !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+}
+
+body:not(.dark) .custom-accordion-box summary,
+body:not(.dark) .custom-accordion-box .label-wrap,
+body:not(.dark) .custom-accordion-box span {
+    color: #0f172a !important;
+    font-size: 15px !important;
+    font-weight: 800 !important;
+}
+
+.dark .custom-accordion-box .accordion-content {
+    background-color: #0f172a !important;
+    border: 2px solid #334155 !important;
+    border-top: none !important;
+    border-radius: 0 0 10px 10px !important;
+    padding: 16px !important;
+    margin-top: -8px !important;
+    margin-bottom: 16px !important;
+}
+
+body:not(.dark) .custom-accordion-box .accordion-content {
+    background-color: #ffffff !important;
+    border: 2px solid #cbd5e1 !important;
+    border-top: none !important;
+    border-radius: 0 0 10px 10px !important;
+    padding: 16px !important;
+    margin-top: -8px !important;
+    margin-bottom: 16px !important;
+}
+
+
+/* --- カード＆見出し（共通レイアウト） --- */
+.section-card {
+    border-radius: 10px !important;
+    padding: 12px 14px !important;
+    margin-bottom: 12px !important;
+    overflow: hidden !important;
+}
+.section-header {
+    display: flex;
+    align-items: center;
+    margin: -12px -14px 12px -14px !important;
+    padding: 8px 14px !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    color: var(--color-accent, #0284c7) !important;
+    letter-spacing: 0.5px;
+}
+/* --- ダークモード色 --- */
+.dark .section-card {
+    background-color: #0b0f19 !important;
+    color: #e2e8f0 !important;
+    border: 1px solid #334155 !important;
+}
+.dark .section-header {
+    background-color: #1e293b !important;
+    border-bottom: 1px solid #334155 !important;
+}
+.dark .section-card span {
+    color: #e2e8f0 !important;
+}
+/* --- ライトモード色 --- */
+body:not(.dark) .section-card {
+    background-color: #ffffff !important;
+    color: #1e293b !important;
+    border: 1px solid #cbd5e1 !important;
+}
+body:not(.dark) .section-header {
+    background-color: #f1f5f9 !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+}
+/* --- 内部Gradioコンポーネントの背景透明化 --- */
+.section-card .form,
+.section-card .block,
+.section-card .block.padded,
+.section-card > div:not(.section-header) {
+    background: transparent !important;
+    background-color: transparent !important;
+}
+.dark label,
+.dark label span,
+.dark .label-wrap,
+.dark .label-wrap span,
+.dark .block-label,
+.dark .block-title,
+.dark [data-testid="block-info"],
+.dark .slider-input label,
+.dark input[type="checkbox"] + span,
+.dark input[type="radio"] + span,
+.dark .gr-check-radio-label {
+    color: #e2e8f0 !important;
+}
+
+.gradio-container label span, 
+.gradio-container .label-wrap span {
+    font-weight: 700 !important;
+    font-size: 13px !important;
+}
+.gradio-container label .info, 
+.gradio-container .info {
+    font-size: 12px !important;
+    line-height: 1.4 !important;
+    margin-top: 2px !important;
+    color: var(--block-info-text-color, var(--body-text-color-subdued, inherit)) !important;
+    opacity: 0.85;
+}
+.tag-info-box {
+    background-color: var(--background-fill-secondary, rgba(0, 0, 0, 0.05)) !important;
+    border: 1px solid var(--border-color-accent, #0284c7) !important;
+    border-radius: 6px !important;
+    padding: 8px 12px !important;
+    color: var(--body-text-color, inherit) !important;
+    font-size: 13px !important;
+    margin: 8px 0 12px 0 !important;
+}
+.tag-info-box code {
+    color: var(--color-accent, #0284c7) !important;
+    background: var(--background-fill-primary, rgba(0, 0, 0, 0.1)) !important;
+    padding: 2px 6px !important;
+    border-radius: 4px !important;
+    font-weight: 600;
+}
+.gradio-container input[type="text"], 
+.gradio-container input[type="number"], 
+.gradio-container textarea,
+.gradio-container select,
+.gradio-container .dropdown-container {
+    border: 1.5px solid var(--border-color-primary, #475569) !important;
+    border-radius: 6px !important;
+}
+.gradio-container input[type="text"]:focus, 
+.gradio-container input[type="number"]:focus, 
+.gradio-container textarea:focus,
+.gradio-container select:focus,
+.gradio-container .dropdown-container:focus-within {
+    border-color: var(--color-accent, #0284c7) !important;
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.25) !important;
+}
