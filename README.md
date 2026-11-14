@@ -1,7 +1,29 @@
+---
+license: mit
+language:
+  - ja
+pipeline_tag: text-to-speech
+base_model:
+  - Aratako/Irodori-TTS-v4.1-Small
+  - Aratako/Irodori-TTS-v4.1-Small-MF
+  - Aratako/Irodori-TTS-v4-Large
+tags:
+  - tts
+  - irodori-tts
+  - japanese
+  - voice-cloning
+  - gradio
+  - webui
+---
+
 # Irodori-TTS Enhanced Plus (v0.3.1-stable)
 
-[![Model](https://img.shields.io/badge/Model-HuggingFace-yellow)](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small)
+[![GitHub](https://img.shields.io/badge/GitHub-Repository-181717?logo=github)](https://github.com/fxty2006/Irodori-TTS-Enhanced-Plus)
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Mirror-FFD21E?logo=huggingface&logoColor=000)](https://huggingface.co/charanporan/Irodori-TTS-Enhanced-Plus)
+[![Base Model](https://img.shields.io/badge/Base%20Model-Aratako%2FIrodori--TTS-yellow)](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small)
 [![License: MIT](https://img.shields.io/badge/Code%20License-MIT-green.svg)](LICENSE)
+
+> **📌 パッケージ種別のご案内**: 本リポジトリは、`Aratako/Irodori-TTS` シリーズ（モデル重みは初回起動時に公式リポジトリから自動取得）をローカルPC（NVIDIA RTX GPU環境等）で快適に運用するための **高機能拡張 WebUI パッケージ（ソースコード一式）** です。
 
 本リポジトリは、[Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS)（本家）の最新推論コア（**v4.1-Small, MeanFlow 4step, v4-Large**）を基盤に、有志の複数行対応スクリプト（第一世代エンハンス版）を経て、音質ノイズ対策・LLM感情絵文字アシスト・スレートUI刷新・Speaker Inversion統合・モジュール分割リファクタリングを施した **Charanporan** による拡張開発プロジェクトです。
 
