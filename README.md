@@ -1,4 +1,4 @@
-# Irodori-TTS Enhanced Plus (v0.3.0-stable)
+# Irodori-TTS Enhanced Plus (v0.3.1-stable)
 
 [![Model](https://img.shields.io/badge/Model-HuggingFace-yellow)](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small)
 [![License: MIT](https://img.shields.io/badge/Code%20License-MIT-green.svg)](LICENSE)
@@ -9,7 +9,7 @@
 
 ## 3つの系譜と機能比較表 (3 Versions Comparison)
 
-| 機能・仕様 | ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス版 | ③ 当・魔改造版 (Irodori-TTS-Enhanced-Plus v0.3.0) |
+| 機能・仕様 | ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス版 | ③ 当・魔改造版 (Irodori-TTS-Enhanced-Plus v0.3.1) |
 |---|---|---|---|
 | **作者 / 開発者** | Aratako 氏 | 有志コミュニティ非公式スクリプト | **Charanporan** |
 | **スクリプト名** | `gradio_app.py` / `gradio_app_voicedesign.py` | `gradio_app_enhance.py` (初期) | **`gradio_app_enhance.py` (Enhanced Plus)** |
@@ -17,7 +17,7 @@
 | **対象モデル** | v4.1-Small / MeanFlow / v4-Large | v3モデル中心 | **v4.1-Small / MeanFlow / v4-Large 対応** |
 | **テキスト入力** | 1行単一テキスト | 複数行一括連続生成 (改行ループ) | **複数行一括連続生成 (最大20行)** |
 | **音声結合 (Merge)** | なし | あり (基本自動結合) | **あり (前後・行間無音秒数をミリ秒制御)** |
-| **音質・ノイズ対策** | なし | なし | **語尾フェードアウト (ブツ切り防止)**<br>**振幅トリミング (閾値 & マージンms)** |
+| **音質・ノイズ対策** | なし | なし | **語尾コサイン（S字）フェードアウト (ブツ切り防止)**<br>**振幅トリミング (閾値 & マージンms)** |
 | **感情表現アシスト** | 手動絵文字入力 | Gemini 2.5 Flash のみ | **Gemini API (最新モデル自動取得) & Ollama (Local)**<br>**効果名付き感情絵文字パレットUI** |
 | **Voice Design** | 単発Caption指定 | 非対応 | **行別動的感情切り替え (Line-by-Line Dynamic Emotion)** |
 | **対応モデル / 生成ステップ** | 40step (通常) / 4step (MeanFlow) | 40step固定 (v3) | **通常モデル(40step) ＆ MeanFlow 4step(超高速 0.1秒台) 両対応** |
@@ -36,11 +36,27 @@
 
 - **`gradio_app_enhance.py`**: WebUI メインオーケストレーター（UI構築・推論パイプライン統括）
 - **`config_manager.py`**: 出荷時初期値（`defaults`）と作業値（`saved`）を完全分離した2系統設定JSON管理
-- **`audio_processor.py`**: 無音パディング・無音マージ・語尾線形フェードアウト・振幅トリミング・秒数計算
+- **`audio_processor.py`**: 無音パディング・無音マージ・語尾コサイン（S字）フェードアウト・振幅トリミング・秒数計算
 - **`llm_client.py`**: Gemini API（最新モデル動的ソート取得）およびローカル Ollama 通信・絵文字処理
 - **`ui_components.py`**: 感情絵文字パレットおよびUIヘルパー部品
 - **`webui_theme.css`**: スレート系デザイン、ダーク/ライトモード両対応の外部スタイルシート
 
+---
+
+## 改変・更新履歴 (Changelog & Release History)
+
+### `v0.3.1-stable` (2026-11-14) - 音声フェードアウト不具合修正・音質改善リリース
+- **[Bugfix] 語尾フェードアウト（`tail_fade_enabled` / `tail_margin_seconds`）が有効にならない不具合を修正**:
+  - `gradio_app_enhance.py` から `SamplingRequest` へ設定値が伝搬されておらず、かつ未指定時のデフォルト値 `tail_margin_frames=10` により UI が OFF でも推論ランタイム側で暗黙のフェードがかかっていた問題を解消（`tail_margin_frames=0` を明示指定し、後処理パイプライン側での一元制御へ統一）。
+  - 推論直後に実行される `_trim_silence` がフェード減衰部分を無音閾値以下と判定して切り捨てていた問題を解消するため、処理順序を **「① `_trim_silence`（無音トリミング） → ② `_apply_tail_fade`（語尾フェードアウト） → ③ `_pad_silence` / `_merge_audio_candidates`（前後・行間無音付与）」** へ適正化。個別WAVおよび全行マージWAVの双方に指定通りの余韻が反映されるよう修正。
+- **[Improvement] コサイン（S字）フェードアウトカーブの採用（`audio_processor.py`）**:
+  - `apply_tail_fade` 関数を新設し、直線減衰より聴覚上自然なコサイン（S字）減衰窓 `0.5 * (1.0 + torch.cos(t))`（`t` ∈ `[0, π]`）を採用。指定秒数が発話時間より長い場合の安全クランプにも対応。
+  - UI（`tail_fade_enabled` チェックボックス説明文）をコサイン（S字）フェードアウト仕様に合わせて更新。
+- **[Fix] `trim_silence` の尾部トリム境界フェードアウト実装（`audio_processor.py`）**:
+  - 先頭境界（`front_fade_len`）のみに留まっていた微小フェード処理を尾部マージン境界（`back_fade_len`）にも実装し、トリム境界のクリックノイズを防止。
+
+### `v0.3.0-stable` (2026-10) - 機能拡張＆モジュール分割リファクタリング版 初回安定リリース
+- 本家 `Aratako/Irodori-TTS` 最新コア（`v4.1-Small`, `MeanFlow 4step`, `v4-Large`）統合、複数行連続生成・行別 Voice Design キャプション・感情絵文字パレット・Gemini/Ollama アシスト・2系統設定 JSON 管理（`defaults` / `saved`）・モジュール6分割・スレート UI 導入。
 
 ---
 

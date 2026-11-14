@@ -1,6 +1,6 @@
 """
 Irodori-TTS Enhanced: Audio Processor (audio_processor.py)
-音声の秒数計測、無音トリミング、無音パディング付与、複数行WAV結合を担う独立モジュール。
+音声の秒数計測、無音トリミング、語尾フェードアウト付与、無音パディング付与、複数行WAV結合を担う独立モジュール。
 """
 
 from pathlib import Path
@@ -38,7 +38,7 @@ def trim_silence(
     margin_ms: float = 20.0,
     sample_rate: int = 44100,
 ) -> torch.Tensor:
-    """元音声の最初と最後にある無音区間（ノイズ閾値以下）をトリミングし、先頭に微小フェードインを付与する"""
+    """元音声の最初と最後にある無音区間（ノイズ閾値以下）をトリミングし、前後境界の余白に微小フェードイン・フェードアウトを付与する"""
     if threshold <= 0:
         return audio_tensor
 
@@ -74,6 +74,38 @@ def trim_silence(
         else:
             result[:front_fade_len] *= fade_in
 
+    # トリム境界の尾部フェードアウト
+    back_fade_len = end_idx - orig_end
+    if back_fade_len > 0:
+        fade_out = torch.linspace(1.0, 0.0, back_fade_len, device=result.device, dtype=result.dtype)
+        if result.ndim > 1:
+            result[:, -back_fade_len:] *= fade_out
+        else:
+            result[-back_fade_len:] *= fade_out
+
+    return result
+
+
+def apply_tail_fade(
+    audio_tensor: torch.Tensor,
+    fade_sec: float = 0.25,
+    sample_rate: int = 44100,
+) -> torch.Tensor:
+    """トリミング済み音声の末尾（語尾）に指定秒数のコサイン（S字）フェードアウトを適用する"""
+    if fade_sec <= 0:
+        return audio_tensor
+    total_len = audio_tensor.shape[-1]
+    fade_samples = int(float(fade_sec) * sample_rate)
+    if fade_samples <= 0 or total_len <= 0:
+        return audio_tensor
+    fade_len = min(fade_samples, total_len)
+    result = audio_tensor.clone()
+    t = torch.linspace(0.0, torch.pi, fade_len, device=result.device, dtype=result.dtype)
+    fade_window = 0.5 * (1.0 + torch.cos(t))
+    if result.ndim > 1:
+        result[:, -fade_len:] *= fade_window
+    else:
+        result[-fade_len:] *= fade_window
     return result
 
 

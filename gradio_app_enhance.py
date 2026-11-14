@@ -52,6 +52,7 @@ _load_config = _load_saved_config  # 後方互換用エイリアス
 from audio_processor import (
     get_audio_duration as _get_audio_duration,
     trim_silence as _trim_silence,
+    apply_tail_fade as _apply_tail_fade,
     pad_silence as _pad_silence,
     merge_audio_candidates as _merge_audio_candidates,
 )
@@ -574,6 +575,7 @@ def _run_generation(
             t_schedule_mode=str(t_schedule_mode),
             sway_coeff=float(sway_coeff),
             trim_tail=True,
+            tail_margin_frames=0,
             lora_adapter=lora_adapter,
         )
         all_results.append(req)
@@ -690,6 +692,13 @@ def _run_generation(
     for i, audio in enumerate(result.audios, start=1):
         # 元々の音声の最初と最後にある無音区間（ノイズ閾値以下）をトリミング
         trimmed_audio = _trim_silence(audio, threshold=float(trim_threshold), margin_ms=float(trim_margin_ms), sample_rate=result.sample_rate)
+        # 語尾フェードアウトが有効な場合、トリミング後のセリフ末尾に指定秒数のコサイン（S字）フェードアウトを適用
+        if bool(tail_fade_enabled) and float(tail_margin_seconds) > 0:
+            trimmed_audio = _apply_tail_fade(
+                trimmed_audio,
+                fade_sec=float(tail_margin_seconds),
+                sample_rate=result.sample_rate,
+            )
         trimmed_audios_list.append(trimmed_audio)
         
         # トリミング後の音声に対して指定の前後無音を追加
@@ -894,7 +903,7 @@ def build_ui() -> gr.Blocks:
         default_codec_precision = codec_precision_choices[0]
 
     with gr.Blocks(title="【改造版】Irodori-TTS Enhanced Plus") as demo:
-        gr.Markdown("# Irodori-TTS Enhanced Plus v0.3.0（機能拡張・魔改造版）")
+        gr.Markdown("# Irodori-TTS Enhanced Plus v0.3.1（機能拡張・魔改造版）")
         gr.Markdown("**機能:** テキスト入力欄に複数行で入力すると、各行が独立した生成リクエストとして連続実行されます。")
 
         with gr.Accordion("LLM Settings (Emoji Support)", open=bool(acc_open.get("llm_settings", False)), elem_classes=["custom-accordion-box"]) as acc_llm:
@@ -989,7 +998,7 @@ def build_ui() -> gr.Blocks:
                 tail_fade_enabled = gr.Checkbox(
                     label="語尾フェードアウトを有効にする",
                     value=saved.get("tail_fade_enabled", False),
-                    info="ONにすると公式カット後のセリフ末尾に指定秒数の直線フェードアウトを適用します。"
+                    info="ONにすると無音トリミング後のセリフ末尾に指定秒数の滑らかなコサイン（S字）フェードアウトを適用します。"
                 )
                 tail_margin_seconds = gr.Slider(
                     label="フェードアウト長 (秒)",

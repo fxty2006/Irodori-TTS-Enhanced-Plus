@@ -541,7 +541,7 @@
         <h1>WebUI 画面構成別設定項目・公式＆拡張機能 総合解説ガイド</h1>
         <p class="subtitle">本家最新（v4.1-Small / MeanFlow 4step）の推論コアおよび第一世代の複数行生成を継承し、当環境で独自開発・追加した各種拡張機能（行別キャプション・ノイズ対策・ミリ秒無音結合・新設定アーキテクチャ）を網羅したビジュアルガイドです。</p>
         <div class="badge-container">
-            <span class="badge active">Version 0.3.0</span>
+            <span class="badge active">Version 0.3.1</span>
             <span class="badge">Irodori-TTS v4.1 Base</span>
         </div>
     </header>
@@ -581,7 +581,7 @@
          SECTION 0: 最新魔改造版 (v4-Enhance) WebUI 完全解説
          ==================================================================================== -->
     <div class="page-section-title" id="section-enhance" style="color: #a78bfa; border-bottom: 2px solid rgba(167, 139, 250, 0.4);">
-        🚀 機能拡張版 (Enhanced Plus v0.3.0) WebUI 画面構成・完全ガイド
+        🚀 機能拡張版 (Enhanced Plus v0.3.1) WebUI 画面構成・完全ガイド
         <span style="color: #c084fc;">ブラウザタブ名: 【改造版】Irodori-TTS Enhanced Plus ／ 起動バッチ: run_irodori_enhanced_plus_webui.bat</span>
     </div>
 
@@ -708,7 +708,7 @@
                 </div>
             </div>
             <div class="param-description">
-                発話終了の末尾に滑らかな線形フェードアウトを適用し、TTS特有の語尾プツッ音や息継ぎノイズを消去します。フェード秒数は 0.05〜1.0 秒でミリ秒調整可能です。
+                無音トリミング後の発話末尾に滑らかなコサイン（S字）フェードアウトを適用し、TTS特有の語尾プツッ音や息継ぎノイズを消去します。フェード秒数は 0.05〜2.0 秒で調整可能です。
             </div>
         </div>
 
