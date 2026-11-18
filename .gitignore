@@ -223,4 +223,6 @@ irodori_config.json
 hf_cache/
 models/
 backup_*
+.tmp/
+speaker_inversion_config.json
 

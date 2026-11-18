@@ -16,7 +16,7 @@ tags:
   - webui
 ---
 
-# Irodori-TTS Enhanced Plus (v0.3.1-stable)
+# Irodori-TTS Enhanced Plus (v0.4.0-stable)
 
 [![GitHub](https://img.shields.io/badge/GitHub-Repository-181717?logo=github)](https://github.com/fxty2006/Irodori-TTS-Enhanced-Plus)
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Mirror-FFD21E?logo=huggingface&logoColor=000)](https://huggingface.co/charanporan/Irodori-TTS-Enhanced-Plus)
@@ -25,13 +25,13 @@ tags:
 
 > **📌 パッケージ種別のご案内**: 本リポジトリは、`Aratako/Irodori-TTS` シリーズ（モデル重みは初回起動時に公式リポジトリから自動取得）をローカルPC（NVIDIA RTX GPU環境等）で快適に運用するための **高機能拡張 WebUI パッケージ（ソースコード一式）** です。
 
-本リポジトリは、[Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS)（本家）の最新推論コア（**v4.1-Small, MeanFlow 4step, v4-Large**）を基盤に、有志の複数行対応スクリプト（第一世代エンハンス版）を経て、音質ノイズ対策・LLM感情絵文字アシスト・スレートUI刷新・Speaker Inversion統合・モジュール分割リファクタリングを施した **Charanporan** による拡張開発プロジェクトです。
+本リポジトリは、[Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS)（本家）の最新推論コア（**v4.1-Small, MeanFlow 4step, v4-Large**）を基盤に、有志の複数行対応スクリプト（第一世代エンハンス版）を経て、音質ノイズ対策・LLM感情絵文字アシスト・スレートUI刷新・独立型 Speaker Inversion 作成支援 WebUI 統合・モジュール分割リファクタリングを施した **Charanporan** による拡張開発プロジェクトです。
 
 ---
 
 ## 3つの系譜と機能比較表 (3 Versions Comparison)
 
-| 機能・仕様 | ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス版 | ③ 当・魔改造版 (Irodori-TTS-Enhanced-Plus v0.3.1) |
+| 機能・仕様 | ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス版 | ③ 当・魔改造版 (Irodori-TTS-Enhanced-Plus v0.4.0) |
 |---|---|---|---|
 | **作者 / 開発者** | Aratako 氏 | 有志コミュニティ非公式スクリプト | **Charanporan** |
 | **スクリプト名** | `gradio_app.py` / `gradio_app_voicedesign.py` | `gradio_app_enhance.py` (初期) | **`gradio_app_enhance.py` (Enhanced Plus)** |
@@ -44,7 +44,7 @@ tags:
 | **Voice Design** | 単発Caption指定 | 非対応 | **行別動的感情切り替え (Line-by-Line Dynamic Emotion)** |
 | **対応モデル / 生成ステップ** | 40step (通常) / 4step (MeanFlow) | 40step固定 (v3) | **通常モデル(40step) ＆ MeanFlow 4step(超高速 0.1秒台) 両対応** |
 | **発話時間予測** | 自動 Duration 推定 ＋ Duration Scale (0.5〜1.5) | 手動秒数固定 (30秒固定) | **自動 Duration 推定 ＋ Duration Scale (0.5〜1.5倍) を複数行へ完全統合** |
-| **話者埋め込み (Speaker Inversion)** | CLI / 公式UI単体 | 非対応 | **学習済み `*.speaker.safetensors` WebUI直接指定 ＆ `%filename%` 自動命名対応** |
+| **話者埋め込み (Speaker Inversion)** | CLI / 公式UI単体 | 非対応 | **独立作成支援 WebUI（ポート `7861` / 文字起こし・前処理・学習ETA・比較試聴・`models/speakers/` 固有名保管）**<br>**本番推論 WebUI（ポート `7860`）直接指定 ＆ `%filename%` 自動命名対応** |
 | **設定管理システム** | なし (起動毎リセット) | なし | **`defaults` / `saved` 2系統完全分離**<br>**各アコーディオン別の一括初期化リセット (確認付き)**<br>**全アコーディオン開閉状態の自動復元** |
 | **コード構造** | モノリシック構成 | モノリシック構成 | **完全独立モジュール分割構成 (ブロック化)** |
 | **フォルダ選択** | パス手動入力 | パス手動入力 | **Windows GUI フォルダ選択ダイアログ** |
@@ -63,9 +63,30 @@ tags:
 - **`ui_components.py`**: 感情絵文字パレットおよびUIヘルパー部品
 - **`webui_theme.css`**: スレート系デザイン、ダーク/ライトモード両対応の外部スタイルシート
 
+### 話者埋め込み（Speaker Inversion）作成支援 WebUI（独立起動・ポート `7861`）
+
+開発背景（なぜ専用 GUI を分離したか）・公式 CLI との比較表・詳しい使い方や推奨設定は [README_speaker_inversion.md](README_speaker_inversion.md) を参照してください。
+
+- **`run_speaker_inversion_webui.bat`**: 独立 WebUI ランチャー（ポート `7861` / `hf_cache`・`.tmp` 相対固定）
+- **`gradio_app_speaker_inversion.py`**: 音声配置・文字起こし編集・Latent 前処理・`train.py` 学習（250 step 区間 ETA 予測・全操作ロック・確認付きリセット）・比較試聴・`models/speakers/` 固有名エクスポートの 4 ステップ WebUI
+- **`speaker_inversion_pipeline.py`**: `.wav / .flac / .ogg` の FFmpeg なし直接読込、`.mp3 / .m4a / .mp4` 等各種音声・動画形式の `ffmpeg` 自動 WAV 変換、`DACVAECodec` 直接エンコード、`train.py` プロセスツリー管理、`speaker_inversion_config.json`（2 系統 JSON）設定管理、検証付きエクスポート
+- **`speaker_inversion_transcriber.py`**: `litagin/anime-whisper` 直接推論（掛け声・息遣い対応、30 秒分割処理、推論後 VRAM 自動解放、CMD 進捗ログ）
+  - ※ `configs/train_v4_small_speaker_inversion.yaml` を用いるため **`v4.1-Small` / `v4-Small`（RF 学習モデル）専用** です（`v4-Large` 非互換）。
+
 ---
 
 ## 改変・更新履歴 (Changelog & Release History)
+
+### `v0.4.0-stable` (2026-11-17) - Speaker Inversion Studio（話者埋め込み作成専用 WebUI）追加リリース
+- **[New Feature] 独立型 Speaker Inversion 作成支援 WebUI の新設（ポート `7861`）**:
+  - 本番推論 WebUI（ポート `7860`）の設定・VRAM と競合せず、話者埋め込み（`*.speaker.safetensors`）の作成・比較・保管までを 4 ステップで完結できる **Irodori-TTS Speaker Inversion Studio** を追加（[run_speaker_inversion_webui.bat](run_speaker_inversion_webui.bat) / [README_speaker_inversion.md](README_speaker_inversion.md)）。
+  - **FFmpeg 2 段対応オーディオ/動画取込**: `.wav / .flac / .ogg` は `soundfile` で FFmpeg なし直読、`.mp3 / .m4a / .mp4` 等は自動検出した `ffmpeg` でモノラル PCM WAV へ展開し、Windows 環境での `torchcodec` 依存エラーを回避。
+  - **`litagin/anime-whisper` 文字起こし ＆ 編集ワークフロー**: 掛け声・息遣いを保持した自動文字起こし、行クリック試聴・テキスト微修正・`normalize_text()` 空文字事前ガードおよび推論後の自動 VRAM 解放を実装。
+  - **`train.py` 安全実行・250 step 区間 ETA 監視・操作ロック**: CMD リアルタイム進捗ログ出力、250 step 区間基準の残り推定時間表示、実行中の排他ロック、プロセスツリー安全停止（`taskkill`）を搭載。
+  - **設定 2 系統自動保存 ＆ リセット（`speaker_inversion_config.json`）**: 推論側と同様に `defaults` / `saved` 2 系統 JSON で前回実行設定を自動復元（`.gitignore` 追加済み）し、非対応環境や欠損ファイル時は安全な既定値へフォールバック。全体 / Step 3 / Step 4 の確認ダイアログ付き初期値復元ボタンを追加。
+  - **中間世代比較試聴 ＆ 固有名エクスポート（`models/speakers/`）**: 少サンプル学習終盤の過学習（早口化）を見抜いて途中ステップ（例: `checkpoint_0001000`）を採用できるよう、同一 Seed・抑揚比較プリセット試聴と、親学習スクリプト（`train.py`）無改造での `%date%/%話者名%_%step%` 変数対応・検証付きコピー保存機能を実装。
+- **[Docs] 開発背景・CLI 比較表・実践ガイド整備**:
+  - [README_speaker_inversion.md](README_speaker_inversion.md) に専用 GUI 開発背景、公式 CLI との比較表、VRAM 別（24GB / 16GB / 8GB）パラメータ目安、Step 0〜4 実践ガイド、既知の制約・エラー仕様を体系的に整備。
 
 ### `v0.3.1-stable` (2026-11-14) - 音声フェードアウト不具合修正・音質改善リリース
 - **[Bugfix] 語尾フェードアウト（`tail_fade_enabled` / `tail_margin_seconds`）が有効にならない不具合を修正**:
