@@ -1,4 +1,4 @@
-# Irodori-TTS Speaker Inversion Studio (for Enhanced Plus v0.4.0)
+# Irodori-TTS Speaker Inversion Studio (for Enhanced Plus v0.4.1)
 
 [![Target Model](https://img.shields.io/badge/Target%20Model-v4.1--Small%20%2F%20v4--Small%20(RF)-blue)](configs/train_v4_small_speaker_inversion.yaml)
 [![WebUI Port](https://img.shields.io/badge/Standalone%20Port-7861-success)](run_speaker_inversion_webui.bat)
@@ -23,17 +23,17 @@ Irodori-TTS の Speaker Inversion（話者参照音声なしで特定の声質�
 4. **少サンプル学習終盤の「過学習・早口化」を見抜いて良ステップを残せない問題**  
    10 本前後の少サンプルに対して 3000 step まで学習を進めると、終盤（`checkpoint_final`）で話速予測（Duration）が過剰に短くなり**早口・滑舌劣化**が起きるケースがあります。途中の良好なステップ（例: `checkpoint_0001000`）を固定シード・抑揚文で聴き比べ、わかりやすい名前（話者名・日付・ステップ付き）で保管できる仕組みが不可欠でした。
 5. **本番推論 WebUI（ポート `7860`）との VRAM 競合・設定混線**  
-   学習・文字起こしは VRAM 消費が大きいため、推論 WebUI とプロセスや設定ファイルを分離しつつ、各処理完了時に自動で VRAM を解放できる独立スタジオ型 UI として設計しました。
+   学習・文字起こしは VRAM 消費が大きいため、推論 WebUI とプロセスや設定ファイルを分離しつつ、Step 1（文字起こし）と Step 2（Latent エンコード）を一時サブプロセス（`speaker_inversion_worker.py`）で実行して完了時に自動終了させることで VRAM・システムメモリを完全解放する独立スタジオ型 UI として設計しました。
 
 ### 公式 CLI 手順との機能比較表
 
 | 比較項目 | ① 従来の公式 CLI 手順 | ② Speaker Inversion Studio（ポート `7861`） |
 |---|---|---|
-| **作業手順** | マニフェスト作成・変換・学習・推論を各 CLI で手動連結 | **Step 1〜4 の単一 WebUI で一気通貫操作** |
+| **作業手順** | マニフェスト作成・変換・学習・推論を各 CLI で手動連結 | **Step 1〜4 の単一 WebUI で一気通貫操作（Step 1/2 は完了時サブプロセス完全解放）** |
 | **音声・動画入力** | 手動で WAV 整形が必要 | **`.wav/.flac/.ogg` は FFmpeg なし直読 / `.mp3/.m4a/.mp4` 等は FFmpeg 自動 WAV 変換** |
 | **文字起こし・編集** | 別途外部ツールで文字起こし ＆ JSONL 手作成 | **`litagin/anime-whisper` 内蔵 ＋ クリップ試聴＆テーブル/修正欄で即保存** |
 | **学習進捗・安全停止** | ターミナルログ目視のみ・中断時プロセス残存注意 | **CMD 進捗表示 ＋ 250 step 区間 ETA 予測 ＋ 誤操作ロック ＋ プロセスツリー安全停止** |
-| **設定保持・復元** | 毎回コマンド引数を指定 | **`defaults` / `saved` 2系統 `speaker_inversion_config.json` で前回実行値を自動復元・確認付きリセット可** |
+| **設定保持・復元** | 毎回コマンド引数を指定 | **`speaker_inversion_config.json` で前回実行値を自動復元・確認付きリセット・試聴カスタム5枠保存（標準4種保護）** |
 | **最良ステップ選別・保管** | `checkpoint_final` 等を手動リネーム・管理 | **表クリック＆同一 Seed 抑揚プリセットで途中世代を比較試聴 → `models/speakers/` へ変数付き固有名エクスポート** |
 
 ---
@@ -88,8 +88,9 @@ Irodori-TTS の Speaker Inversion（話者参照音声なしで特定の声質�
 
 #### 操作手順
 1. 音声・動画ファイルを画面上部へ **ドラッグ＆ドロップ** するか、右側 **「ローカルフォルダ一括読込パス」**（📂 フォルダ選択ダイアログ対応）から **「📥 フォルダ読込」** を実行します。
-2. **「🎙️ 未入力行のみ文字起こし (`anime-whisper`)」** を押します。進捗は WebUI 進捗バーと起動時 CMD コンソール双方へリアルタイム出力され、完了と同時に Whisper モデルは VRAM から解放されます。
+2. **「🎙️ 未入力行のみ文字起こし (`anime-whisper`)」** を押します。処理は一時サブプロセス（`speaker_inversion_worker.py`）で実行され、進捗は WebUI 進捗バーと起動時 CMD コンソール双方へリアルタイム出力されます。完了と同時に子プロセスごと終了して VRAM・システムメモリを完全解放します（再実行時は数秒の再起動・モデル読込コストがかかります）。
 3. テーブルの行をクリックすると下の音声プレイヤーに読み込まれます。音声を聴きながら、誤認識・句読点・掛け声や息遣いをテーブルセル直接編集または **「↩️ 修正テキストを表へ反映＆保存」** で微修正します。不要なクリップは左端 **「採用」チェックボックス** を外して学習から除外できます。
+4. プロジェクト内の素材を入れ直したい場合は **「🗑️ 一覧＆作業データをクリア」** を使用します。確認ダイアログ承認後に、テーブル一覧に加えてプロジェクト内へコピー済みの音声ファイル（`audio/`）および Step 2 前処理データ（`source.jsonl`・`latents/*.pt`・`target_speaker_manifest.jsonl`）を一括削除し、旧ファイルの残存（`_1.wav` 重複）や Step 2 押し忘れによる旧マニフェスト誤学習を防ぎます（※元フォルダの原本ファイルおよび `outputs/` の学習済み成果物は削除されません）。
 
 ---
 
@@ -97,6 +98,7 @@ Irodori-TTS の Speaker Inversion（話者参照音声なしで特定の声質�
 1. **「ラウドネス正規化 (`-16.0 dB` / `audiotools` 使用)」** を確認します（`descript-audiotools` 導入環境では既定 ON。未導入環境へ持って行った場合は自動で OFF にフォールバックします）。
 2. **「⚙️ `source.jsonl` 生成 ＆ DACVAE Latent 作成」** を実行します。
    * **事前ガード**: `normalize_text()` 正規化後に空文字になってしまう行（例: `【】` など括弧除去後に文字が残らない行）がある場合はエラー防止のため前処理を中止して対象ファイル名を案内します。
+   * Latent エンコードも一時サブプロセス（`speaker_inversion_worker.py`）で実行され、完了と同時に VRAM・システムメモリを完全解放した状態で Step 3 学習へ進めます（再実行時は数秒の再読込コストがかかります）。
    * 正常終了すると `data/speaker_inversion/<話者名>/` に `source.jsonl`、`latents/*.pt`、`target_speaker_manifest.jsonl` が生成されます。
 
 ---
@@ -130,7 +132,9 @@ Irodori-TTS の Speaker Inversion（話者参照音声なしで特定の声質�
 #### 💡 過学習（早口化）を見抜いて最良ステップを選ぶコツ
 10 本前後の少サンプルに対して `lr=0.01`（スケジューラなし / `duration_backprop_to_condition: false`）で 3000 step まで学習すると、後半にかけて埋め込み分布が偏って Duration（発話時間）予測が短くなり、**`checkpoint_final` に向かうほど不自然な早口・滑舌低下が起きる** ことがあります。
 1. Step 4 のチェックポイント一覧表の行（例: `checkpoint_0001000.speaker.safetensors` や `checkpoint_final.speaker.safetensors` など）をクリックして試聴対象を切り替えます。
-2. **「📝 試聴テキストプリセット」**（例: `抑揚・感情比較（驚き〜疑問〜笑顔・推奨）`）を選び、**`Seed` を固定（例: `42`）** した状態で複数ステップを **「🔊 簡易試聴テスト実行」** で聴き比べ、声色の似方と自然な話速・抑揚のバランスが最も良い世代を特定します。
+2. **「📝 試聴テキストプリセット（標準4種＋カスタム5枠）」**（例: `抑揚・感情比較（驚き〜疑問〜笑顔・推奨）`）を選び、**`Seed` を固定（例: `42`）** した状態で複数ステップを **「🔊 簡易試聴テスト実行」** で聴き比べ、声色の似方と自然な話速・抑揚のバランスが最も良い世代を特定します。
+   * **カスタム枠（`カスタム 1（自由保存）`〜`カスタム 5（自由保存）`）の保存**: 試聴テキスト欄に任意の文を入力してカスタム枠を選び、**「💾 選択中カスタム枠へ保存」** をクリックすると `speaker_inversion_config.json` に永続保存されます（未保存の空カスタム枠に切り替えた際は、現在入力中のテキストを消さずに保持します）。
+   * **標準 4 プリセットの保護**: 既存の標準 4 種を選択中は保存ボタンが無効化され、バックエンド側でも標準 4 枠への上書きは禁止されています。また「初期値に戻す」を実行してもカスタム枠の保存内容は保護されます。
 
 #### 💾 選択チェックポイントを固有名で保存（`models/speakers/` 固定ベース）
 親学習コード（`train.py`）のファイル生成仕様を変更することなく、採用を決めたチェックポイントだけを整理された名前で保管・検証コピーできます。
@@ -159,13 +163,13 @@ Irodori-TTS の Speaker Inversion（話者参照音声なしで特定の声質�
 
 ## 4. 設定の永続化とリセット仕様（`speaker_inversion_config.json`）
 
-* **2 系統 JSON 構造**: リポジトリ直下に `speaker_inversion_config.json`（`.gitignore` 指定済み）を自動生成し、IrodoriTTS 本体の `irodori_config.json` と同じ **`defaults`（標準初期値）** と **`saved`（前回実行時設定）** の 2 系統で保持します。
-* **自動保存されるタイミング**: プロジェクト読込/作成・ドロップ取込・フォルダ読込・文字起こし・Step 2 前処理・Step 3 学習開始・Step 4 試聴実行・Step 4 固有名保存の実行時に関連入力を保存します。
+* **設定 JSON 構造**: リポジトリ直下に `speaker_inversion_config.json`（`.gitignore` 指定済み）を自動生成し、IrodoriTTS 本体の `irodori_config.json` と同じ **`defaults`（標準初期値）** と **`saved`（前回実行時設定）** の 2 系統に加えて、**`custom_preview_presets`（試聴用カスタム枠 1〜5）** を保持します。
+* **自動保存されるタイミング**: プロジェクト読込/作成・ドロップ取込・フォルダ読込・文字起こし・Step 2 前処理・Step 3 学習開始・Step 4 試聴実行・Step 4 固有名保存の実行時に関連入力を保存します（カスタム枠自体は「💾 選択中カスタム枠へ保存」ボタンで明示保存）。
 * **起動 / F5 リロード時の安全復元**: GPU 構成変更（`bf16` 非対応環境への移行）・`audiotools` 未導入・移動済みローカルモデル欠損などがあった場合はエラーにせず安全な `defaults` へ自動フォールバックします。
 * **初期値に戻すボタン（確認ダイアログ付き / 学習実行中は無効化）**:
-  * **共通ヘッダー「🔄 全設定を初期値に戻す」**: 全項目および `saved` を `defaults` に初期化し、プロジェクト表示を `default_speaker` に再同期
+  * **共通ヘッダー「🔄 全設定を初期値に戻す」**: 全項目および `saved` を `defaults` に初期化し、プロジェクト表示を `default_speaker` に再同期（※登録済み `custom_preview_presets` の 5 枠は保護され消去されません）
   * **Step 3「🔄 学習設定を初期値に戻す」**: Step 3 学習パラメーターのみ初期化
-  * **Step 4「🔄 試聴・保存設定を初期値に戻す」**: Step 4 試聴設定・固有名保存パターンのみ初期化
+  * **Step 4「🔄 試聴・保存設定を初期値に戻す」**: Step 4 試聴設定・固有名保存パターンのみ初期化（※`custom_preview_presets` は保護されます）
 
 ---
 
@@ -186,8 +190,9 @@ Irodori-TTS の Speaker Inversion（話者参照音声なしで特定の声質�
 ## 6. モジュール構成・ライセンス
 
 * **`run_speaker_inversion_webui.bat`**: ポート `7861` 起動バッチ（キャッシュ・一時フォルダ相対固定、`.venv` 優先 / `uv` フォールバック）
-* **`gradio_app_speaker_inversion.py`**: Step 1〜4 UI、排他ロック・状態復元・確認ダイアログ付きリセット・プレビュー・固有名保存トリガー
-* **`speaker_inversion_pipeline.py`**: FFmpeg 検出＆WAV 変換、音声検証、`DACVAECodec` Latent 化、`train.py` サブプロセス＋ETA 計測、簡易試聴、`speaker_inversion_config.json` 管理、`models/speakers/` エクスポート
+* **`gradio_app_speaker_inversion.py`**: Step 1〜4 UI、排他ロック・状態復元・確認ダイアログ付きリセット・カスタム試聴プリセット 5 枠（標準 4 種保護）・固有名保存トリガー
+* **`speaker_inversion_pipeline.py`**: FFmpeg 検出＆WAV 変換、音声検証、一時ワーカーサブプロセス呼び出し（`speaker_inversion_worker.py`）、`train.py` サブプロセス＋ETA 計測、簡易試聴、`speaker_inversion_config.json` 設定/カスタム枠管理、`models/speakers/` エクスポート
+* **`speaker_inversion_worker.py`**: Step 1（文字起こし）および Step 2（`DACVAECodec` Latent エンコード）を実行し、完了と同時にプロセス終了で VRAM・システムメモリを完全解放する専用サブプロセスワーカー
 * **`speaker_inversion_transcriber.py`**: `litagin/anime-whisper` 直接推論（30 秒チャンク自動分割・VRAM 解放・CMD ログ）
 * **`configs/train_v4_small_speaker_inversion.yaml`**: `v4.1-Small` / `v4-Small` 専用 Speaker Inversion 学習設定
 * **ライセンス・倫理規定**: MIT License および [README.md](README.md) の利用規約・倫理規定（無断の音声クローン禁止等）に準拠します。

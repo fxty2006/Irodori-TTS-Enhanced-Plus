@@ -16,7 +16,7 @@ tags:
   - webui
 ---
 
-# Irodori-TTS Enhanced Plus (v0.4.0-stable)
+# Irodori-TTS Enhanced Plus (v0.4.1-stable)
 
 [![GitHub](https://img.shields.io/badge/GitHub-Repository-181717?logo=github)](https://github.com/fxty2006/Irodori-TTS-Enhanced-Plus)
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Mirror-FFD21E?logo=huggingface&logoColor=000)](https://huggingface.co/charanporan/Irodori-TTS-Enhanced-Plus)
@@ -31,7 +31,7 @@ tags:
 
 ## 3つの系譜と機能比較表 (3 Versions Comparison)
 
-| 機能・仕様 | ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス版 | ③ 当・魔改造版 (Irodori-TTS-Enhanced-Plus v0.4.0) |
+| 機能・仕様 | ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス版 | ③ 当・魔改造版 (Irodori-TTS-Enhanced-Plus v0.4.1) |
 |---|---|---|---|
 | **作者 / 開発者** | Aratako 氏 | 有志コミュニティ非公式スクリプト | **Charanporan** |
 | **スクリプト名** | `gradio_app.py` / `gradio_app_voicedesign.py` | `gradio_app_enhance.py` (初期) | **`gradio_app_enhance.py` (Enhanced Plus)** |
@@ -68,14 +68,26 @@ tags:
 開発背景（なぜ専用 GUI を分離したか）・公式 CLI との比較表・詳しい使い方や推奨設定は [README_speaker_inversion.md](README_speaker_inversion.md) を参照してください。
 
 - **`run_speaker_inversion_webui.bat`**: 独立 WebUI ランチャー（ポート `7861` / `hf_cache`・`.tmp` 相対固定）
-- **`gradio_app_speaker_inversion.py`**: 音声配置・文字起こし編集・Latent 前処理・`train.py` 学習（250 step 区間 ETA 予測・全操作ロック・確認付きリセット）・比較試聴・`models/speakers/` 固有名エクスポートの 4 ステップ WebUI
-- **`speaker_inversion_pipeline.py`**: `.wav / .flac / .ogg` の FFmpeg なし直接読込、`.mp3 / .m4a / .mp4` 等各種音声・動画形式の `ffmpeg` 自動 WAV 変換、`DACVAECodec` 直接エンコード、`train.py` プロセスツリー管理、`speaker_inversion_config.json`（2 系統 JSON）設定管理、検証付きエクスポート
+- **`gradio_app_speaker_inversion.py`**: 音声配置・文字起こし編集・Latent 前処理・`train.py` 学習（250 step 区間 ETA 予測・全操作ロック・確認付きリセット）・比較試聴（標準 4 種保護＋カスタムプリセット 5 枠保存）・`models/speakers/` 固有名エクスポートの 4 ステップ WebUI
+- **`speaker_inversion_pipeline.py`**: `.wav / .flac / .ogg` の FFmpeg なし直接読込、`.mp3 / .m4a / .mp4` 等各種音声・動画形式の `ffmpeg` 自動 WAV 変換、`DACVAECodec` 前処理・一時ワーカーサブプロセス管理、`train.py` プロセスツリー管理、`speaker_inversion_config.json` 設定＆カスタム枠管理、検証付きエクスポート
+- **`speaker_inversion_worker.py`**: Step 1（文字起こし）および Step 2（DACVAE Latent 化）を一時サブプロセスで実行し、完了と同時にプロセス終了によって VRAM・システムメモリを完全解放する独立 GPU ワーカー
 - **`speaker_inversion_transcriber.py`**: `litagin/anime-whisper` 直接推論（掛け声・息遣い対応、30 秒分割処理、推論後 VRAM 自動解放、CMD 進捗ログ）
   - ※ `configs/train_v4_small_speaker_inversion.yaml` を用いるため **`v4.1-Small` / `v4-Small`（RF 学習モデル）専用** です（`v4-Large` 非互換）。
 
 ---
 
 ## 改変・更新履歴 (Changelog & Release History)
+
+### `v0.4.1-stable` (2026-11-20) - Speaker Inversion Studio メモリ完全解放・試聴カスタムプリセット・作業データ完全クリアリリース
+- **[Improvement] Step 1 / Step 2 のサブプロセス分離による VRAM・システムメモリ完全解放（`speaker_inversion_worker.py`）**:
+  - Step 1（`litagin/anime-whisper` 文字起こし）および Step 2（`DACVAECodec` Latent エンコード）を専用の一時サブプロセスで実行し、完了と同時に子プロセスを終了させて OS レベルで VRAM・RAM を完全解放するよう改修（親プロセスの CUDA コンテキスト未確保・メモリ残存防止）。
+  - インプロセス経路における `latent_btd` テンソル参照残存を解消し、`AnimeWhisperTranscriber.unload()` に `.to("cpu")`・`torch.cuda.ipc_collect()` を追加。
+- **[New Feature] Step 4 試聴テキストプリセットのカスタム 5 枠保存（標準 4 種保護）**:
+  - 既存の標準 4 プリセットを上書き不可のまま保護しつつ、ユーザー入力を永続保存・呼び出しできるカスタム 5 枠（`カスタム 1（自由保存）`〜`カスタム 5（自由保存）`）と「💾 選択中カスタム枠へ保存」ボタンを追加。
+  - 保存先を `speaker_inversion_config.json["custom_preview_presets"]` に分離し、Step 4 リセット・全体リセット実行時も登録済みカスタム枠が消えないよう保持（旧 JSON 読込時の後方互換自動補完対応）。
+- **[Improvement] Step 1「🗑️ 一覧＆作業データをクリア」の完全クリア化（確認ダイアログ付き）**:
+  - 確認ダイアログ承認後に、テーブル一覧に加えてプロジェクト内コピー音声（`audio/`）および Step 2 前処理データ（`source.jsonl`・`latents/*.pt`・`target_speaker_manifest.jsonl`・`*.irodori_index.pt`）を一括削除するよう強化（再投入時の `_1.wav` 重複や Step 2 押し忘れによる旧マニフェスト誤学習を防止）。
+  - 学習実行中ガードおよび `data/speaker_inversion/<プロジェクト名>/` 配下限定のパス境界検証を備え、元フォルダ上の原本ファイルおよび `outputs/` の学習済み成果物は削除対象外として保護。
 
 ### `v0.4.0-stable` (2026-11-17) - Speaker Inversion Studio（話者埋め込み作成専用 WebUI）追加リリース
 - **[New Feature] 独立型 Speaker Inversion 作成支援 WebUI の新設（ポート `7861`）**:

@@ -7,12 +7,16 @@ from typing import Any
 
 # Ensure repo-relative cache/temp dirs before Gradio imports temporary-dir defaults.
 from speaker_inversion_pipeline import (
+    ALL_PREVIEW_PRESET_KEYS,
+    BUILTIN_PREVIEW_TEXT_PRESETS,
     DEFAULT_BASE_MODEL_REPO,
     DEFAULT_EXPORT_PATTERN,
+    DEFAULT_PREVIEW_PRESET_KEY,
     DEFAULT_SI_CONFIG_PATH,
     TABLE_HEADERS,
     TRAINING_MANAGER,
     available_devices,
+    clear_project_working_data,
     console_log,
     discover_local_base_checkpoints,
     ensure_runtime_env,
@@ -22,6 +26,7 @@ from speaker_inversion_pipeline import (
     get_project_dirs,
     ingest_media_files,
     inspect_environment,
+    is_custom_preview_preset,
     list_speaker_checkpoints,
     load_dataset_state,
     load_si_config,
@@ -30,7 +35,9 @@ from speaker_inversion_pipeline import (
     prepare_dataset_and_latents,
     preview_export_speaker_path,
     reset_si_config_section,
+    resolve_preview_preset_text,
     resolve_project_checkpoint_path,
+    save_custom_preview_preset,
     save_dataset_state,
     save_si_saved_config,
     scan_folder_media,
@@ -55,13 +62,9 @@ EXTRA_SI_CSS = """
 }
 """
 
-PREVIEW_TEXT_PRESETS = {
-    "抑揚・感情比較（驚き〜疑問〜笑顔・推奨）": "えっ、本当ですか！？…ちょっと待ってください。今日はなんだか、すごく楽しい一日になりそうですね！",
-    "感情・息遣いテスト（動揺〜叫び）": "はぁ…っ、もう無理かも。ねぇ、聞いてる？お願いだから、置いていかないでっ！",
-    "落ち着き・ナレーション比較": "静かな夜の図書館では、時計の秒針だけが規則正しく時を刻んでいます。",
-    "標準挨拶（フラット確認用）": "こんにちは、音声合成のテストを行っています。",
-}
-DEFAULT_PREVIEW_PRESET = "抑揚・感情比較（驚き〜疑問〜笑顔・推奨）"
+PREVIEW_TEXT_PRESETS = BUILTIN_PREVIEW_TEXT_PRESETS
+PREVIEW_PRESET_CHOICES = list(ALL_PREVIEW_PRESET_KEYS)
+DEFAULT_PREVIEW_PRESET = DEFAULT_PREVIEW_PRESET_KEY
 
 
 def _make_exec_confirm_js(message: str, exec_elem_id: str) -> str:
@@ -148,6 +151,9 @@ def build_ui() -> gr.Blocks:
     )
     saved_cfg = si_cfg["saved"]
     init_project = str(saved_cfg["project_name"])
+    init_preset = str(saved_cfg["preview_preset"])
+    init_is_custom_preset = is_custom_preview_preset(init_preset)
+    last_selected_preset = [init_preset]
     init_base = str(saved_cfg["base_model_source"])
     if init_base and init_base not in base_choices:
         base_choices = [init_base, *base_choices]
@@ -212,7 +218,7 @@ def build_ui() -> gr.Blocks:
                 transcribe_missing_btn = gr.Button("🎙️ 未入力行のみ文字起こし (anime-whisper)", variant="primary")
                 transcribe_all_btn = gr.Button("🔁 全採用行を再文字起こし (anime-whisper)", variant="secondary")
                 save_table_btn = gr.Button("💾 テーブル編集を保存", variant="secondary")
-                clear_rows_btn = gr.Button("🗑️ 一覧リストをクリア", variant="stop")
+                clear_rows_btn = gr.Button("🗑️ 一覧＆作業データをクリア", variant="stop")
 
             dataset_table = gr.Dataframe(
                 headers=TABLE_HEADERS,
@@ -354,10 +360,16 @@ def build_ui() -> gr.Blocks:
                     scale=2,
                 )
                 preview_preset_dropdown = gr.Dropdown(
-                    label="📝 試聴テキストプリセット",
-                    choices=list(PREVIEW_TEXT_PRESETS.keys()),
-                    value=str(saved_cfg["preview_preset"]),
+                    label="📝 試聴テキストプリセット（標準4種＋カスタム5枠）",
+                    choices=PREVIEW_PRESET_CHOICES,
+                    value=init_preset,
                     scale=2,
+                )
+                save_custom_preset_btn = gr.Button(
+                    "💾 選択中カスタム枠へ保存",
+                    variant="secondary",
+                    interactive=init_is_custom_preset and not initially_running,
+                    scale=1,
                 )
 
             with gr.Row():
@@ -414,6 +426,7 @@ def build_ui() -> gr.Blocks:
         exec_reset_all_btn = gr.Button("exec_reset_all", elem_id="si_exec_reset_all", elem_classes=["si-hidden-btn"])
         exec_reset_step3_btn = gr.Button("exec_reset_step3", elem_id="si_exec_reset_step3", elem_classes=["si-hidden-btn"])
         exec_reset_step4_btn = gr.Button("exec_reset_step4", elem_id="si_exec_reset_step4", elem_classes=["si-hidden-btn"])
+        exec_clear_rows_btn = gr.Button("exec_clear_rows", elem_id="si_exec_clear_rows", elem_classes=["si-hidden-btn"])
 
         ALL_CONTROLS = [
             project_name,
@@ -452,6 +465,7 @@ def build_ui() -> gr.Blocks:
             refresh_ckpt_btn,
             selected_ckpt_dropdown,
             preview_preset_dropdown,
+            save_custom_preset_btn,
             preview_text_box,
             preview_caption_box,
             preview_device,
@@ -519,7 +533,12 @@ def build_ui() -> gr.Blocks:
             ov = overrides or {}
             for comp in ALL_CONTROLS:
                 if mode == "idle":
-                    inter = comp is not stop_train_btn
+                    if comp is stop_train_btn:
+                        inter = False
+                    elif comp is save_custom_preset_btn:
+                        inter = is_custom_preview_preset(last_selected_preset[0])
+                    else:
+                        inter = True
                 elif mode == "training":
                     inter = comp in (stop_train_btn, refresh_train_btn)
                 else:
@@ -555,6 +574,7 @@ def build_ui() -> gr.Blocks:
             still_running = snap.status == "running" and TRAINING_MANAGER.is_running()
             cfg = _load_current_si_cfg()
             saved = cfg["saved"]
+            last_selected_preset[0] = str(saved["preview_preset"])
             proj = str(saved["project_name"])
             rows, msg = load_dataset_state(proj)
             ckpts, ckpt_names, chosen_name, chosen_full = _resolve_ckpt_selection(proj, current_ckpt)
@@ -641,6 +661,7 @@ def build_ui() -> gr.Blocks:
                 return no_op
             cfg = reset_si_config_section("all", preview_presets=PREVIEW_TEXT_PRESETS)
             saved = cfg["saved"]
+            last_selected_preset[0] = str(saved["preview_preset"])
             proj = str(saved["project_name"])
             rows, msg = load_dataset_state(proj)
             ckpts, ckpt_names, chosen_name, chosen_full = _resolve_ckpt_selection(proj, None)
@@ -742,9 +763,30 @@ def build_ui() -> gr.Blocks:
             return rows, msg
 
         def _on_clear_rows(proj: str):
-            save_dataset_state(proj, [])
-            console_log("[Step1] 一覧リストをクリアしました。")
-            return [], "一覧リストを空にしました（ディスク上の音声ファイル自体は削除されていません）。", None, "（未選択）", None, ""
+            no_op = (gr.update(),) * 7
+            if TRAINING_MANAGER.is_running():
+                gr.Warning("学習実行中は作業データをクリアできません。完了または停止後に実行してください。")
+                return no_op
+            try:
+                counts, msg = clear_project_working_data(proj)
+            except Exception as exc:
+                err_msg = f"❌ 作業データクリアエラー: {exc}"
+                console_log(f"[Step1][完全クリア][ERROR] {exc}")
+                gr.Warning(err_msg)
+                return gr.update(), err_msg, gr.update(), gr.update(), gr.update(), gr.update(), gr.update()
+            if counts.get("failed_count", 0) > 0:
+                gr.Warning("一部ファイルの削除に失敗しました。Step 1 実行ログを確認してください。")
+            else:
+                gr.Info("一覧リスト・コピー音声・Step 2 前処理データをクリアしました。")
+            return (
+                [],
+                msg,
+                None,
+                "（未選択）",
+                None,
+                "",
+                "ℹ️ Step 1 の作業データ（コピー音声・前処理データ）をクリアしました。音声を再投入後、改めて Step 2 を実行してください。",
+            )
 
         def _on_select_row(proj: str, current_rows: Any, evt: gr.SelectData):
             rows = normalize_table_rows(current_rows)
@@ -949,9 +991,33 @@ def build_ui() -> gr.Blocks:
         def _on_update_export_preview(proj: str, ckpt_name: str | None, export_pat: str):
             return preview_export_speaker_path(proj, ckpt_name, export_pat)
 
-        def _on_apply_preset(evt: gr.SelectData):
-            preset_name = evt.value if evt is not None else DEFAULT_PREVIEW_PRESET
-            return PREVIEW_TEXT_PRESETS.get(str(preset_name or ""), PREVIEW_TEXT_PRESETS[DEFAULT_PREVIEW_PRESET])
+        def _on_apply_preset(current_text: str, evt: gr.SelectData):
+            preset_name = str(evt.value if evt is not None else DEFAULT_PREVIEW_PRESET)
+            last_selected_preset[0] = preset_name
+            cfg = _load_current_si_cfg()
+            preset_text, is_custom = resolve_preview_preset_text(preset_name, cfg.get("custom_preview_presets"))
+            if not is_custom:
+                return preset_text, gr.update(interactive=False)
+            if preset_text.strip():
+                return preset_text, gr.update(interactive=True)
+            gr.Info(f"「{preset_name}」は未保存です。現在のテキストを「💾 選択中カスタム枠へ保存」で登録できます。")
+            return gr.update(), gr.update(interactive=True)
+
+        def _on_save_custom_preset(preset_name: str, text: str):
+            if TRAINING_MANAGER.is_running():
+                gr.Warning("学習実行中は保存できません。")
+                return gr.update()
+            chosen = str(preset_name or "").strip()
+            last_selected_preset[0] = chosen
+            if not is_custom_preview_preset(chosen):
+                gr.Warning("標準の 4 つのプリセットは上書きできません。カスタム枠（カスタム 1〜5）を選択してください。")
+                return gr.update(interactive=False)
+            save_custom_preview_preset(chosen, text)
+            if str(text or "").strip():
+                gr.Info(f"「{chosen}」へ試聴テキストを保存しました。")
+            else:
+                gr.Info(f"「{chosen}」の内容をクリアしました。")
+            return gr.update(interactive=True)
 
         def _on_preview_device_change(dev: str):
             choices = precisions_for_device(dev)
@@ -970,6 +1036,7 @@ def build_ui() -> gr.Blocks:
             seed: str,
             progress=gr.Progress(),
         ):
+            last_selected_preset[0] = str(preset_name or DEFAULT_PREVIEW_PRESET)
             yield None, "🔊 簡易試聴音声を生成中です（CMD コンソールでも進行を確認できます）...", *_ui_lock_updates("busy")
             wav_path = None
             log = ""
@@ -1040,18 +1107,19 @@ def build_ui() -> gr.Blocks:
             yield copy_val, status_msg, prev_val, *_ui_lock_updates(next_mode)
 
         def _on_reset_step4(proj: str, ckpt_name: str | None):
-            no_op = (gr.update(),) * 9
+            no_op = (gr.update(),) * 10
             if TRAINING_MANAGER.is_running():
                 gr.Warning("学習実行中は設定をリセットできません。")
                 return no_op
             cfg = reset_si_config_section("step4", preview_presets=PREVIEW_TEXT_PRESETS)
             s = cfg["saved"]
+            last_selected_preset[0] = str(s["preview_preset"])
             p_dev = str(s["preview_device"])
             p_precs = precisions_for_device(p_dev)
             exp_prev = preview_export_speaker_path(proj, ckpt_name, str(s["export_pattern"]))
             gr.Info("Step 4（試聴・保存設定）を初期値に戻しました。")
             return (
-                str(s["preview_preset"]),
+                last_selected_preset[0],
                 str(s["preview_text"]),
                 str(s["preview_caption"]),
                 p_dev,
@@ -1060,6 +1128,7 @@ def build_ui() -> gr.Blocks:
                 str(s["preview_seed"]),
                 str(s["export_pattern"]),
                 exp_prev,
+                gr.update(interactive=is_custom_preview_preset(last_selected_preset[0])),
             )
 
         # Wire events
@@ -1149,9 +1218,26 @@ def build_ui() -> gr.Blocks:
         )
         save_table_btn.click(_on_save_table, inputs=[project_name, dataset_table], outputs=[dataset_table, step1_status])
         clear_rows_btn.click(
+            fn=None,
+            js=_make_exec_confirm_js(
+                "一覧リストに加え、このプロジェクト内へコピー済みの音声ファイル（audio/）および Step 2 前処理データ（source.jsonl / latents / manifest）をすべて削除します。\n"
+                "※元のフォルダにある原本ファイルと学習済みモデル（outputs/）は削除されません。\n"
+                "実行してよろしいですか？",
+                "si_exec_clear_rows",
+            ),
+        )
+        exec_clear_rows_btn.click(
             _on_clear_rows,
             inputs=[project_name],
-            outputs=[dataset_table, step1_status, selected_row_state, selected_file_label, preview_audio_input, quick_edit_text],
+            outputs=[
+                dataset_table,
+                step1_status,
+                selected_row_state,
+                selected_file_label,
+                preview_audio_input,
+                quick_edit_text,
+                step2_status,
+            ],
         )
         dataset_table.select(
             _on_select_row,
@@ -1268,7 +1354,16 @@ def build_ui() -> gr.Blocks:
             inputs=[project_name, selected_ckpt_dropdown, export_pattern_box],
             outputs=[export_preview_box],
         )
-        preview_preset_dropdown.select(_on_apply_preset, outputs=[preview_text_box])
+        preview_preset_dropdown.select(
+            _on_apply_preset,
+            inputs=[preview_text_box],
+            outputs=[preview_text_box, save_custom_preset_btn],
+        )
+        save_custom_preset_btn.click(
+            _on_save_custom_preset,
+            inputs=[preview_preset_dropdown, preview_text_box],
+            outputs=[save_custom_preset_btn],
+        )
         preview_device.select(_on_preview_device_change, inputs=[preview_device], outputs=[preview_precision])
         run_preview_btn.click(
             _on_run_preview,
@@ -1309,6 +1404,7 @@ def build_ui() -> gr.Blocks:
                 preview_seed,
                 export_pattern_box,
                 export_preview_box,
+                save_custom_preset_btn,
             ],
         )
 

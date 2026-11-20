@@ -179,11 +179,18 @@ class AnimeWhisperTranscriber:
         return self.transcribe_array(audio_16k, max_new_tokens=max_new_tokens)
 
     def unload(self) -> None:
+        if self.model is not None:
+            try:
+                self.model.to("cpu")
+            except Exception:
+                pass
         self.model = None
         self.processor = None
         gc.collect()
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
+            if hasattr(torch.cuda, "ipc_collect"):
+                torch.cuda.ipc_collect()
 
 
 def transcribe_files(

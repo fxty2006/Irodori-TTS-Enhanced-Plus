@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -79,11 +80,30 @@ from irodori_tts.speaker_inversion import (
 from irodori_tts.text_normalization import normalize_text
 from speaker_inversion_transcriber import DEFAULT_WHISPER_MODEL_ID, transcribe_files
 
+WORKER_SCRIPT_PATH = REPO_ROOT / "speaker_inversion_worker.py"
+WORKER_PROGRESS_PREFIX = "__SI_PROGRESS__ "
+BUILTIN_PREVIEW_TEXT_PRESETS: dict[str, str] = {
+    "抑揚・感情比較（驚き〜疑問〜笑顔・推奨）": "えっ、本当ですか！？…ちょっと待ってください。今日はなんだか、すごく楽しい一日になりそうですね！",
+    "感情・息遣いテスト（動揺〜叫び）": "はぁ…っ、もう無理かも。ねぇ、聞いてる？お願いだから、置いていかないでっ！",
+    "落ち着き・ナレーション比較": "静かな夜の図書館では、時計の秒針だけが規則正しく時を刻んでいます。",
+    "標準挨拶（フラット確認用）": "こんにちは、音声合成のテストを行っています。",
+}
+CUSTOM_PREVIEW_PRESET_KEYS: tuple[str, ...] = (
+    "カスタム 1（自由保存）",
+    "カスタム 2（自由保存）",
+    "カスタム 3（自由保存）",
+    "カスタム 4（自由保存）",
+    "カスタム 5（自由保存）",
+)
+ALL_PREVIEW_PRESET_KEYS: tuple[str, ...] = (
+    *BUILTIN_PREVIEW_TEXT_PRESETS.keys(),
+    *CUSTOM_PREVIEW_PRESET_KEYS,
+)
 SI_CONFIG_PATH = REPO_ROOT / "speaker_inversion_config.json"
 EXPORT_SPEAKERS_BASE_DIR = REPO_ROOT / "models" / "speakers"
 DEFAULT_EXPORT_PATTERN = "%date%/%話者名%_%step%"
 DEFAULT_PREVIEW_PRESET_KEY = "抑揚・感情比較（驚き〜疑問〜笑顔・推奨）"
-DEFAULT_PREVIEW_TEXT_VALUE = "えっ、本当ですか！？…ちょっと待ってください。今日はなんだか、すごく楽しい一日になりそうですね！"
+DEFAULT_PREVIEW_TEXT_VALUE = BUILTIN_PREVIEW_TEXT_PRESETS[DEFAULT_PREVIEW_PRESET_KEY]
 DEFAULT_SI_CONFIG_PATH = REPO_ROOT / "configs" / "train_v4_small_speaker_inversion.yaml"
 DEFAULT_BASE_MODEL_REPO = "Aratako/Irodori-TTS-v4.1-Small"
 DEFAULT_CODEC_REPO = "Aratako/Semantic-DACVAE-Japanese-32dim"
@@ -460,6 +480,84 @@ def save_dataset_state(project_name: str, raw_rows: Any) -> Path:
     return dirs["table_state_json"]
 
 
+def clear_project_working_data(project_name: str) -> tuple[dict[str, int], str]:
+    """
+    Clear Step 1 dataset table plus working-copy audio files and Step 2 preprocessed files
+    strictly under data/speaker_inversion/<safe_name>/.
+    Original user source folders and trained checkpoints under outputs/ are never touched.
+    """
+    if TRAINING_MANAGER.is_running():
+        raise RuntimeError("学習実行中は作業データをクリアできません。完了または停止後に実行してください。")
+
+    dirs = get_project_dirs(project_name)
+    base_si_data = (REPO_ROOT / "data" / "speaker_inversion").resolve()
+    data_dir = dirs["data_dir"].resolve()
+    if not data_dir.is_relative_to(base_si_data) or data_dir == base_si_data:
+        raise ValueError(f"不正な作業データ削除先パスを検出しました: {data_dir}")
+
+    audio_deleted = 0
+    latents_deleted = 0
+    manifest_deleted = 0
+    index_deleted = 0
+    failed_items: list[str] = []
+
+    working_dir = dirs["working_audio_dir"]
+    if working_dir.is_dir():
+        for item in sorted(working_dir.iterdir()):
+            if item.is_file():
+                try:
+                    item.unlink()
+                    audio_deleted += 1
+                except OSError as exc:
+                    failed_items.append(f"audio/{item.name}: {exc}")
+
+    latents_dir = dirs["latents_dir"]
+    if latents_dir.is_dir():
+        for pt_file in sorted(latents_dir.glob("*.pt")):
+            if pt_file.is_file():
+                try:
+                    pt_file.unlink()
+                    latents_deleted += 1
+                except OSError as exc:
+                    failed_items.append(f"latents/{pt_file.name}: {exc}")
+
+    for meta_file in (dirs["source_jsonl"], dirs["manifest_jsonl"]):
+        if meta_file.is_file():
+            try:
+                meta_file.unlink()
+                manifest_deleted += 1
+            except OSError as exc:
+                failed_items.append(f"{meta_file.name}: {exc}")
+
+    if data_dir.is_dir():
+        for idx_file in sorted(data_dir.glob("*.irodori_index.pt")):
+            if idx_file.is_file():
+                try:
+                    idx_file.unlink()
+                    index_deleted += 1
+                except OSError as exc:
+                    failed_items.append(f"{idx_file.name}: {exc}")
+
+    save_dataset_state(project_name, [])
+
+    counts = {
+        "audio_deleted": audio_deleted,
+        "latents_deleted": latents_deleted,
+        "manifest_deleted": manifest_deleted,
+        "index_deleted": index_deleted,
+        "failed_count": len(failed_items),
+    }
+    summary = (
+        f"一覧と作業データをクリアしました（コピー音声削除: {audio_deleted} 件 / "
+        f"Latent削除: {latents_deleted} 件 / マニフェスト類削除: {manifest_deleted + index_deleted} 件）。"
+        "※元フォルダの原本ファイルおよび outputs/ の学習済み成果物は保持されています。"
+    )
+    if failed_items:
+        summary += "\n⚠️ 一部ファイルは削除できませんでした（他プロセスが使用中の可能性）:\n- " + "\n- ".join(failed_items)
+    console_log(f"[Step1][完全クリア] project={dirs['safe_name']} / {summary}")
+    return counts, summary
+
+
 def scan_folder_media(folder_path: str) -> list[Path]:
     target = Path(str(folder_path or "").strip())
     if not target.is_dir():
@@ -560,6 +658,107 @@ def ingest_media_files(
     return rows, "\n".join(msg_parts)
 
 
+def _terminate_process_tree(proc: subprocess.Popen[bytes]) -> None:
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+            capture_output=True,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+    else:
+        proc.terminate()
+    try:
+        proc.wait(timeout=10)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def _run_worker_subprocess(
+    task: str,
+    request_payload: dict[str, Any],
+    *,
+    on_progress: Callable[[dict[str, Any]], None] | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Run heavy GPU step in a short-lived subprocess so VRAM/RAM are completely freed on exit."""
+    env = ensure_runtime_env()
+    env["PYTHONUNBUFFERED"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+
+    tmp_dir = REPO_ROOT / ".tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    token = uuid.uuid4().hex[:12]
+    req_path = tmp_dir / f"si_worker_{task}_{token}_req.json"
+    res_path = tmp_dir / f"si_worker_{task}_{token}_res.json"
+    req_path.write_text(json.dumps(request_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    cmd = [
+        sys.executable,
+        str(WORKER_SCRIPT_PATH),
+        task,
+        "--request",
+        str(req_path),
+        "--result",
+        str(res_path),
+    ]
+    creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    proc: subprocess.Popen[bytes] | None = None
+    stream_logs: list[str] = []
+
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(REPO_ROOT),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            bufsize=0,
+            creationflags=creationflags,
+        )
+        assert proc.stdout is not None
+        while True:
+            raw_line = proc.stdout.readline()
+            if not raw_line:
+                break
+            line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+            if line.startswith(WORKER_PROGRESS_PREFIX):
+                raw_json = line[len(WORKER_PROGRESS_PREFIX) :]
+                try:
+                    payload = json.loads(raw_json)
+                    if on_progress is not None and isinstance(payload, dict):
+                        on_progress(payload)
+                    continue
+                except Exception:
+                    pass
+            if line:
+                console_log(line)
+                stream_logs.append(line)
+
+        rc = proc.wait()
+        res_data: dict[str, Any] = {}
+        if res_path.is_file():
+            try:
+                loaded = json.loads(res_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    res_data = loaded
+            except Exception as exc:
+                raise RuntimeError(f"ワーカー結果 JSON の読込に失敗しました: {exc}") from exc
+
+        if rc != 0 or not bool(res_data.get("ok", False)):
+            err_detail = str(res_data.get("error") or f"ワーカープロセスが異常終了しました (task={task}, exit={rc})")
+            raise RuntimeError(err_detail)
+        return res_data, stream_logs
+    finally:
+        if proc is not None and proc.poll() is None:
+            _terminate_process_tree(proc)
+        req_path.unlink(missing_ok=True)
+        res_path.unlink(missing_ok=True)
+
+
 def transcribe_project_rows(
     project_name: str,
     raw_rows: Any,
@@ -567,6 +766,7 @@ def transcribe_project_rows(
     only_missing: bool = True,
     device: str = "auto",
     progress_cb: Callable[[int, int, str], None] | None = None,
+    use_subprocess: bool = True,
 ) -> tuple[list[list[Any]], str]:
     dirs = get_project_dirs(project_name)
     working_dir = dirs["working_audio_dir"]
@@ -599,12 +799,38 @@ def transcribe_project_rows(
     # Free preview inference runtime before loading Whisper so VRAM does not collide.
     clear_cached_runtime()
     try:
-        transcripts, logs = transcribe_files(
-            target_paths,
-            device=device,
-            local_files_only=False,
-            progress_cb=progress_cb,
-        )
+        if use_subprocess and WORKER_SCRIPT_PATH.is_file():
+            def _on_worker_progress(ev: dict[str, Any]) -> None:
+                if progress_cb is not None:
+                    progress_cb(
+                        int(ev.get("done", 0)),
+                        int(ev.get("total", len(target_paths))),
+                        str(ev.get("label", "")),
+                    )
+
+            res_data, _ = _run_worker_subprocess(
+                "transcribe",
+                {
+                    "audio_paths": [str(p) for p in target_paths],
+                    "model_id": DEFAULT_WHISPER_MODEL_ID,
+                    "device": device,
+                    "local_files_only": False,
+                    "max_new_tokens": 256,
+                },
+                on_progress=_on_worker_progress,
+            )
+            transcripts = [str(t) for t in res_data.get("transcripts", [])]
+            logs = [str(line) for line in res_data.get("logs", [])]
+            mem_msg = "[Step1][メモリ解放] 文字起こしサブプロセス終了により VRAM・システムメモリを完全解放しました。"
+            console_log(mem_msg)
+            logs.append(mem_msg)
+        else:
+            transcripts, logs = transcribe_files(
+                target_paths,
+                device=device,
+                local_files_only=False,
+                progress_cb=progress_cb,
+            )
     except Exception as exc:
         err_msg = f"❌ 文字起こし中にエラーが発生しました: {exc}"
         console_log(f"[Step1][文字起こし][ERROR] {exc}")
@@ -626,6 +852,7 @@ def prepare_dataset_and_latents(
     use_loudness_norm: bool = True,
     device: str = "auto",
     progress_cb: Callable[[float, str], None] | None = None,
+    use_subprocess: bool = True,
 ) -> tuple[bool, str]:
     """
     Save source.jsonl, validate normalized text, encode audio with DACVAECodec directly,
@@ -705,76 +932,130 @@ def prepare_dataset_and_latents(
     console_log(f"[Step2][source.jsonl作成完了] {dirs['source_jsonl']} ({len(adopted_items)} 件)")
 
     resolved_device = "cuda" if (device == "auto" and torch.cuda.is_available()) else ("cpu" if device == "auto" else device)
-    codec: DACVAECodec | None = None
-    manifest_records: list[dict[str, Any]] = []
     encode_logs: list[str] = []
-    total = len(adopted_items)
+    manifest_count = 0
 
-    try:
-        # Remove stale manifest index caches if regenerating.
-        for cache_file in dirs["data_dir"].glob("*.irodori_index.pt"):
-            cache_file.unlink(missing_ok=True)
-        for old_pt in latents_dir.glob("*.pt"):
-            old_pt.unlink(missing_ok=True)
+    for cache_file in dirs["data_dir"].glob("*.irodori_index.pt"):
+        cache_file.unlink(missing_ok=True)
+    for old_pt in latents_dir.glob("*.pt"):
+        old_pt.unlink(missing_ok=True)
 
-        console_log(f"[Step2][Codec読込中] {DEFAULT_CODEC_REPO} (device={resolved_device})...")
-        if progress_cb is not None:
-            progress_cb(0.15, "DACVAECodec モデル読込中...")
+    if use_subprocess and WORKER_SCRIPT_PATH.is_file():
+        try:
+            def _on_latent_progress(ev: dict[str, Any]) -> None:
+                if progress_cb is not None:
+                    progress_cb(float(ev.get("ratio", 0.0)), str(ev.get("desc", "")))
 
-        codec = DACVAECodec.load(
-            repo_id=DEFAULT_CODEC_REPO,
-            device=resolved_device,
-            deterministic_encode=True,
-            deterministic_decode=True,
-            normalize_db=norm_db,
-        )
-        console_log("[Step2][Codec読込完了] 音声の Latent エンコードを開始します。")
-
-        for idx, (audio_path, _, norm_text) in enumerate(adopted_items, start=1):
-            if progress_cb is not None:
-                progress_cb(0.15 + 0.80 * ((idx - 1) / max(1, total)), f"Latent生成 ({idx}/{total}): {audio_path.name}")
-            data, sr = sf.read(str(audio_path), dtype="float32", always_2d=True)
-            wav = torch.from_numpy(np.ascontiguousarray(data.T)).unsqueeze(0)
-            with torch.inference_mode():
-                latent_btd = codec.encode_waveform(wav, int(sr))
-            latent_td = latent_btd.squeeze(0).detach().to(device="cpu", dtype=torch.float32).contiguous()
-            pt_name = f"{idx:04d}_{audio_path.stem}.pt"
-            pt_path = latents_dir / pt_name
-            torch.save(latent_td, pt_path)
-            num_frames = int(latent_td.shape[0])
-            manifest_records.append(
+            worker_items = [
                 {
-                    "text": norm_text,
-                    "latent_path": f"latents/{pt_name}",
-                    "num_frames": num_frames,
+                    "idx": idx,
+                    "audio_path": str(audio_path),
+                    "norm_text": norm_text,
                 }
+                for idx, (audio_path, _, norm_text) in enumerate(adopted_items, start=1)
+            ]
+            res_data, _ = _run_worker_subprocess(
+                "prepare_latents",
+                {
+                    "codec_repo": DEFAULT_CODEC_REPO,
+                    "device": resolved_device,
+                    "norm_db": norm_db,
+                    "latents_dir": str(latents_dir),
+                    "manifest_jsonl": str(dirs["manifest_jsonl"]),
+                    "items": worker_items,
+                },
+                on_progress=_on_latent_progress,
             )
-            step_line = f"  [{idx}/{total}] {audio_path.name} -> {pt_name} shape={tuple(latent_td.shape)}"
-            console_log(f"[Step2][Latent生成] {step_line.strip()}")
-            encode_logs.append(step_line)
-    except Exception as exc:
-        err_msg = f"❌ Step 2 前処理中にエラーが発生しました: {exc}"
-        console_log(f"[Step2][ERROR] {err_msg}")
-        return False, err_msg
-    finally:
-        if codec is not None:
-            del codec
-        gc.collect()
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+            encode_logs = [str(line) for line in res_data.get("encode_logs", [])]
+            manifest_count = int(res_data.get("count", len(adopted_items)))
+            mem_msg = "[Step2][メモリ解放] Latent 生成サブプロセス終了により VRAM・システムメモリを完全解放しました。"
+            console_log(mem_msg)
+        except Exception as exc:
+            err_msg = f"❌ Step 2 前処理中にエラーが発生しました: {exc}"
+            console_log(f"[Step2][ERROR] {err_msg}")
+            return False, err_msg
+    else:
+        codec: DACVAECodec | None = None
+        wav: torch.Tensor | None = None
+        latent_btd: torch.Tensor | None = None
+        manifest_records: list[dict[str, Any]] = []
+        total = len(adopted_items)
 
-    with dirs["manifest_jsonl"].open("w", encoding="utf-8") as mf_out:
-        for rec in manifest_records:
-            mf_out.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        try:
+            console_log(f"[Step2][Codec読込中] {DEFAULT_CODEC_REPO} (device={resolved_device})...")
+            if progress_cb is not None:
+                progress_cb(0.15, "DACVAECodec モデル読込中...")
+
+            codec = DACVAECodec.load(
+                repo_id=DEFAULT_CODEC_REPO,
+                device=resolved_device,
+                deterministic_encode=True,
+                deterministic_decode=True,
+                normalize_db=norm_db,
+            )
+            console_log("[Step2][Codec読込完了] 音声の Latent エンコードを開始します。")
+
+            for idx, (audio_path, _, norm_text) in enumerate(adopted_items, start=1):
+                if progress_cb is not None:
+                    progress_cb(0.15 + 0.80 * ((idx - 1) / max(1, total)), f"Latent生成 ({idx}/{total}): {audio_path.name}")
+                data, sr = sf.read(str(audio_path), dtype="float32", always_2d=True)
+                wav = torch.from_numpy(np.ascontiguousarray(data.T)).unsqueeze(0)
+                with torch.inference_mode():
+                    latent_btd = codec.encode_waveform(wav, int(sr))
+                latent_td = latent_btd.squeeze(0).detach().to(device="cpu", dtype=torch.float32).contiguous()
+                del wav, latent_btd
+                wav = None
+                latent_btd = None
+
+                pt_name = f"{idx:04d}_{audio_path.stem}.pt"
+                pt_path = latents_dir / pt_name
+                torch.save(latent_td, pt_path)
+                num_frames = int(latent_td.shape[0])
+                latent_shape = tuple(latent_td.shape)
+                del latent_td
+
+                manifest_records.append(
+                    {
+                        "text": norm_text,
+                        "latent_path": f"latents/{pt_name}",
+                        "num_frames": num_frames,
+                    }
+                )
+                step_line = f"  [{idx}/{total}] {audio_path.name} -> {pt_name} shape={latent_shape}"
+                console_log(f"[Step2][Latent生成] {step_line.strip()}")
+                encode_logs.append(step_line)
+        except Exception as exc:
+            err_msg = f"❌ Step 2 前処理中にエラーが発生しました: {exc}"
+            console_log(f"[Step2][ERROR] {err_msg}")
+            return False, err_msg
+        finally:
+            wav = None
+            latent_btd = None
+            if codec is not None:
+                try:
+                    codec.model.to("cpu")
+                except Exception:
+                    pass
+                del codec
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+                if hasattr(torch.cuda, "ipc_collect"):
+                    torch.cuda.ipc_collect()
+
+        with dirs["manifest_jsonl"].open("w", encoding="utf-8") as mf_out:
+            for rec in manifest_records:
+                mf_out.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        manifest_count = len(manifest_records)
 
     if progress_cb is not None:
         progress_cb(1.0, "前処理完了")
 
     console_log(
-        f"[Step2][完了] ✅ 前処理完了（生成数={len(manifest_records)} 件 / manifest={dirs['manifest_jsonl']}）"
+        f"[Step2][完了] ✅ 前処理完了（生成数={manifest_count} 件 / manifest={dirs['manifest_jsonl']}）"
     )
     lines = [
-        f"✅ 前処理が完了しました（生成数: {len(manifest_records)} 件 / Device: {resolved_device} / norm_db={norm_db}）",
+        f"✅ 前処理が完了しました（生成数: {manifest_count} 件 / Device: {resolved_device} / norm_db={norm_db}）",
         f"- source.jsonl: {dirs['source_jsonl']}",
         f"- manifest: {dirs['manifest_jsonl']}",
         f"- latents: {latents_dir}",
@@ -1413,7 +1694,10 @@ def _coerce_si_saved_values(
             out["train_precision"] = train_prec
 
     preset = str(src.get("preview_preset", "")).strip()
-    if preset and (preview_presets is None or preset in preview_presets):
+    allowed_presets = set(ALL_PREVIEW_PRESET_KEYS)
+    if preview_presets:
+        allowed_presets.update(preview_presets.keys())
+    if preset in allowed_presets:
         out["preview_preset"] = preset
 
     preview_txt = str(src.get("preview_text", ""))
@@ -1453,6 +1737,43 @@ def _write_si_config(config_data: dict[str, Any]) -> None:
     )
 
 
+def is_custom_preview_preset(preset_name: str | None) -> bool:
+    return str(preset_name or "").strip() in CUSTOM_PREVIEW_PRESET_KEYS
+
+
+def build_default_custom_preview_presets() -> dict[str, str]:
+    return {key: "" for key in CUSTOM_PREVIEW_PRESET_KEYS}
+
+
+def _coerce_custom_preview_presets(raw_custom: Any) -> dict[str, str]:
+    custom = build_default_custom_preview_presets()
+    if not isinstance(raw_custom, dict):
+        return custom
+    for key in CUSTOM_PREVIEW_PRESET_KEYS:
+        val = raw_custom.get(key)
+        if val is not None:
+            custom[key] = str(val)
+    return custom
+
+
+def resolve_preview_preset_text(
+    preset_name: str | None,
+    custom_presets: dict[str, str] | None = None,
+) -> tuple[str, bool]:
+    """Return (preset_text, is_custom). Built-in 4 presets are always read-only constants."""
+    key = str(preset_name or "").strip()
+    if key in BUILTIN_PREVIEW_TEXT_PRESETS:
+        return BUILTIN_PREVIEW_TEXT_PRESETS[key], False
+    if key in CUSTOM_PREVIEW_PRESET_KEYS:
+        val = ""
+        if isinstance(custom_presets, dict):
+            raw = custom_presets.get(key, "")
+            if raw is not None:
+                val = str(raw)
+        return val, True
+    return BUILTIN_PREVIEW_TEXT_PRESETS[DEFAULT_PREVIEW_PRESET_KEY], False
+
+
 def load_si_config(
     *,
     env_info: dict[str, Any] | None = None,
@@ -1462,7 +1783,7 @@ def load_si_config(
     default_preview_preset: str = DEFAULT_PREVIEW_PRESET_KEY,
     default_preview_text: str = DEFAULT_PREVIEW_TEXT_VALUE,
 ) -> dict[str, dict[str, Any]]:
-    """Load two-tier Speaker Inversion config (defaults + saved), creating file on first run."""
+    """Load Speaker Inversion config (defaults + saved + custom_preview_presets), creating file on first run."""
     info = env_info if env_info is not None else inspect_environment()
     bases = base_choices if base_choices is not None else discover_local_base_checkpoints()
     devs = dev_choices if dev_choices is not None else available_devices()
@@ -1495,6 +1816,12 @@ def load_si_config(
     elif set(defaults.keys()) - set(raw_saved.keys()):
         needs_write = True
 
+    raw_custom = raw_data.get("custom_preview_presets") if isinstance(raw_data, dict) else None
+    if not isinstance(raw_custom, dict):
+        needs_write = True
+    elif set(CUSTOM_PREVIEW_PRESET_KEYS) - set(raw_custom.keys()):
+        needs_write = True
+
     saved = _coerce_si_saved_values(
         raw_saved,
         defaults,
@@ -1502,7 +1829,12 @@ def load_si_config(
         dev_choices=devs,
         preview_presets=preview_presets,
     )
-    config_data = {"defaults": defaults, "saved": saved}
+    custom_preview_presets = _coerce_custom_preview_presets(raw_custom)
+    config_data: dict[str, dict[str, Any]] = {
+        "defaults": defaults,
+        "saved": saved,
+        "custom_preview_presets": custom_preview_presets,
+    }
     if needs_write or (isinstance(raw_data, dict) and raw_data.get("defaults") != defaults):
         _write_si_config(config_data)
         if not raw_data:
@@ -1538,15 +1870,35 @@ def save_si_saved_config(
     return cfg
 
 
+def save_custom_preview_preset(preset_name: str, text: str) -> dict[str, dict[str, Any]]:
+    """Save text into a custom preset slot (1..5), strictly blocking built-in preset overwrites."""
+    key = str(preset_name or "").strip()
+    if key not in CUSTOM_PREVIEW_PRESET_KEYS:
+        raise ValueError(f"既存の標準プリセットは上書きできません。カスタム枠を選択してください: {preset_name}")
+
+    cfg = load_si_config()
+    text_val = str(text if text is not None else "")
+    custom_map = _coerce_custom_preview_presets(cfg.get("custom_preview_presets"))
+    custom_map[key] = text_val
+    cfg["custom_preview_presets"] = custom_map
+    cfg["saved"]["preview_preset"] = key
+    if text_val.strip():
+        cfg["saved"]["preview_text"] = text_val
+    _write_si_config(cfg)
+    console_log(f"[Step4][プリセット保存] {key} を保存しました（{len(text_val)} 文字）。")
+    return cfg
+
+
 def reset_si_config_section(
     section: str = "all",
     *,
     preview_presets: dict[str, str] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Reset 'all', 'step3', or 'step4' keys in 'saved' back to 'defaults' and persist."""
+    """Reset 'all', 'step3', or 'step4' keys in 'saved' back to 'defaults' while keeping custom presets."""
     cfg = load_si_config(preview_presets=preview_presets)
     defaults = cfg["defaults"]
     saved = dict(cfg["saved"])
+    custom_map = _coerce_custom_preview_presets(cfg.get("custom_preview_presets"))
     if section == "all":
         saved = dict(defaults)
     elif section == "step3":
@@ -1558,7 +1910,11 @@ def reset_si_config_section(
     else:
         raise ValueError(f"Unknown reset section: {section}")
 
-    updated = {"defaults": defaults, "saved": saved}
+    updated: dict[str, dict[str, Any]] = {
+        "defaults": defaults,
+        "saved": saved,
+        "custom_preview_presets": custom_map,
+    }
     _write_si_config(updated)
     console_log(f"[Config] 設定を初期値へ復元しました (section={section}): {SI_CONFIG_PATH}")
     return updated
