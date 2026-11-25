@@ -71,8 +71,82 @@ CUSTOM_EMOJI_PALETTE_CSS = load_theme_css()
 MAX_GRADIO_CANDIDATES = 3
 GRADIO_AUDIO_COLS_PER_ROW = 8
 MAX_GRADIO_CANDIDATES_LIMIT = 3
-MAX_GRADIO_LINES_LIMIT = 20
+MAX_GRADIO_LINES_LIMIT = 50
 MAX_REF_PREVIEWS = 10
+
+SPEAKER_EMBED_NONE = "（未選択）"
+SPEAKER_CHOICE_SPK1 = "話者1"
+SPEAKER_CHOICE_SPK2 = "話者2"
+SPEAKER_CHOICE_NONE = "参照なし"
+LINE_SPEAKER_CHOICES = [SPEAKER_CHOICE_SPK1, SPEAKER_CHOICE_SPK2, SPEAKER_CHOICE_NONE]
+SPEAKERS_DIR = Path(__file__).resolve().parent / "models" / "speakers"
+
+
+def _list_speaker_embedding_choices() -> list[tuple[str, str]]:
+    """models/speakers 配下の *.speaker.safetensors を走査し、(話者名先頭の表示ラベル, 相対パス) のリストを返す。"""
+    choices: list[tuple[str, str]] = [(SPEAKER_EMBED_NONE, SPEAKER_EMBED_NONE)]
+    if SPEAKERS_DIR.is_dir():
+        repo_root = Path(__file__).resolve().parent
+        for path in sorted(SPEAKERS_DIR.rglob("*.speaker.safetensors")):
+            if path.is_file():
+                try:
+                    rel_posix = path.relative_to(repo_root).as_posix()
+                except ValueError:
+                    rel_posix = str(path)
+                stem = _extract_speaker_stem(str(path))
+                try:
+                    rel_parent = path.parent.relative_to(SPEAKERS_DIR).as_posix()
+                except ValueError:
+                    rel_parent = ""
+                if rel_parent and rel_parent != ".":
+                    label = f"{stem}  [{rel_parent}]"
+                else:
+                    label = stem
+                choices.append((label, rel_posix))
+    return choices
+
+
+def _extract_speaker_stem(path_str: str | None) -> str:
+    """話者ファイルパスから .speaker 等の拡張子を除いた話者名を抽出する。"""
+    if not path_str:
+        return ""
+    stem = Path(str(path_str).strip()).stem
+    if stem.endswith(".speaker"):
+        stem = stem[:-8]
+    return stem
+
+
+def _parse_dialogue_script_line(raw_line: str, extract_quotes: bool = True) -> tuple[str, str]:
+    """台本形式（話者名：「セリフ」 / 「セリフ」）から (台本話者名, セリフ本文) を抽出する。
+    - 行末が「」で閉じている台本行のみ対象とし、地の文混在行（例: 彼は「…」と言った）はそのまま保持する。
+    - 内側の二重カギ括弧『』や心の声（）は壊さずに保持する。
+    """
+    text = str(raw_line or "").strip()
+    if not extract_quotes or not text:
+        return "", text
+
+    # 1. 話者名：「セリフ」 / 話者名:「セリフ」 / 話者名 「セリフ」
+    m_named = re.match(r"^([^「『：:\n]+?)[：:\s]*「(.+)」\s*$", text)
+    if m_named:
+        speaker_name = m_named.group(1).strip()
+        body = m_named.group(2).strip()
+        # 話者名が極端に長い・句読点を含む場合は地の文とみなして抽出しない
+        if speaker_name and len(speaker_name) <= 20 and not re.search(r"[、。！？,.!?]", speaker_name):
+            return speaker_name, body
+
+    # 2. 先頭から末尾が「セリフ」のみ（話者名なし）
+    m_quote_only = re.match(r"^「(.+)」\s*$", text)
+    if m_quote_only:
+        return "", m_quote_only.group(1).strip()
+
+    return "", text
+
+
+def _format_line_text_label(line_idx: int, script_speaker: str = "") -> str:
+    """行別テキスト欄のラベルを生成する（台本話者名がある場合は【話者名】を付記）。"""
+    if script_speaker:
+        return f"行 {line_idx + 1:02d} テキスト 【{script_speaker}】（編集は上の一括欄で実行）"
+    return f"行 {line_idx + 1:02d} テキスト（編集は上の一括欄で実行）"
 
 def _resolve_line_caption(
     line_text: str,
@@ -248,16 +322,479 @@ def _resolve_ref_wavs(uploaded_audio: object) -> list[str] | None:
 
 
 def _resolve_speaker_embedding(
+    dropdown_embedding: str | None,
     uploaded_embedding: object,
     speaker_embedding_path_raw: str | None,
+    slot_label: str = "Speaker Embedding",
 ) -> str | None:
+    dd_path = None
+    if dropdown_embedding is not None:
+        dd_text = str(dropdown_embedding).strip()
+        if dd_text and dd_text != SPEAKER_EMBED_NONE:
+            dd_path = dd_text
+
     uploaded_path = _coerce_gradio_file_path(uploaded_embedding)
     raw_path = None
     if speaker_embedding_path_raw is not None and str(speaker_embedding_path_raw).strip():
         raw_path = str(speaker_embedding_path_raw).strip()
-    if uploaded_path is not None and raw_path is not None:
-        raise gr.Error("Speaker Embedding のファイルアップロードとパス手入力はどちらか一方のみ指定してください。")
-    return uploaded_path if uploaded_path is not None else raw_path
+
+    specified = [
+        (name, val)
+        for name, val in [
+            ("一覧ドロップダウン", dd_path),
+            ("ファイルアップロード", uploaded_path),
+            ("パス手入力", raw_path),
+        ]
+        if val is not None
+    ]
+    if len(specified) > 1:
+        names = "・".join(name for name, _ in specified)
+        raise gr.Error(f"{slot_label}: {names} が同時に指定されています。いずれか1つのみ指定してください。")
+    if not specified:
+        return None
+
+    resolved = specified[0][1]
+    resolved_path = Path(resolved)
+    if not resolved_path.is_file():
+        repo_candidate = Path(__file__).resolve().parent / resolved
+        if repo_candidate.is_file():
+            resolved = str(repo_candidate)
+        else:
+            raise gr.Error(f"{slot_label}: 指定されたファイルが見つかりません: {resolved}")
+    return resolved
+
+
+def _has_speaker2_configured(
+    active_tab: str,
+    spk2_dd: str | None,
+    spk2_upload: object,
+    spk2_raw: str | None,
+    ref_state_2: list[str] | None,
+) -> bool:
+    if active_tab == "tab_speaker_embed":
+        dd_ok = bool(spk2_dd and str(spk2_dd).strip() and str(spk2_dd).strip() != SPEAKER_EMBED_NONE)
+        up_ok = _coerce_gradio_file_path(spk2_upload) is not None
+        raw_ok = bool(spk2_raw and str(spk2_raw).strip())
+        return dd_ok or up_ok or raw_ok
+    return bool(ref_state_2)
+
+
+def _format_dialogue_status(active: bool, count: int) -> str:
+    if not active or count <= 0:
+        return (
+            "ℹ️ **現在: 通常モード**（一括テキスト欄の全行を「話者1」で生成します。"
+            "掛け合いや行別Captionを使う場合は上の「📋 行別リストへ反映」を押してください）"
+        )
+    return (
+        f"✅ **現在: 行別リスト適用中（全 {count} 行）** — "
+        "テキスト本文を修正したい場合は上の一括テキスト欄を編集してから再度「📋 行別リストへ反映」を押してください。"
+    )
+
+
+def _describe_slot_speaker(
+    active_tab: str,
+    dd_val: str | None,
+    upload_val: object,
+    raw_val: str | None,
+    ref_state: list[str] | None,
+) -> tuple[str, str]:
+    """現在スロットに読み込まれている話者の (短縮表示名, カード内詳細テキスト) を返す。"""
+    if active_tab == "tab_speaker_embed":
+        dd_path = None
+        if dd_val is not None:
+            dd_str = str(dd_val).strip()
+            if dd_str and dd_str != SPEAKER_EMBED_NONE:
+                dd_path = dd_str
+        up_path = _coerce_gradio_file_path(upload_val)
+        raw_path = str(raw_val).strip() if (raw_val is not None and str(raw_val).strip()) else None
+        specified = [p for p in (dd_path, up_path, raw_path) if p is not None]
+        if len(specified) > 1:
+            return "⚠️ 重複指定", "⚠️ **重複指定**: ドロップダウン・アップロード・パス手入力のうち1つのみ指定してください。"
+        if not specified:
+            return "未設定", "ℹ️ **現在の読み込みファイル:** 未設定"
+        p = specified[0]
+        stem = _extract_speaker_stem(p) or Path(p).name
+        fname = Path(p).name
+        return stem, f"✅ **読み込み中:** `{stem}`（ファイル: `{fname}`）"
+
+    valid_refs = _resolve_ref_wavs(ref_state) or []
+    if not valid_refs:
+        return "未設定", "ℹ️ **現在の読み込みファイル:** 未設定"
+    first_name = Path(valid_refs[0]).name
+    first_stem = Path(valid_refs[0]).stem
+    if len(valid_refs) > 1:
+        return f"{first_stem} 他{len(valid_refs) - 1}件", f"✅ **読み込み中:** `{first_name}`（他 {len(valid_refs) - 1} 件）"
+    return first_stem, f"✅ **読み込み中:** `{first_name}`"
+
+
+def _build_speaker_badges(
+    active_tab: str,
+    spk1_dd: str | None,
+    spk1_up: object,
+    spk1_raw: str | None,
+    spk2_dd: str | None,
+    spk2_up: object,
+    spk2_raw: str | None,
+    ref1: list[str] | None,
+    ref2: list[str] | None,
+) -> tuple[str, str, str]:
+    """行別リスト上部・話者1カード・話者2カードの3箇所のリアルタイム話者表示Markdownを返す。"""
+    s1_short, s1_card = _describe_slot_speaker(active_tab, spk1_dd, spk1_up, spk1_raw, ref1)
+    s2_short, s2_card = _describe_slot_speaker(active_tab, spk2_dd, spk2_up, spk2_raw, ref2)
+    mode_label = "Speaker Embedding" if active_tab == "tab_speaker_embed" else "Reference Audio"
+    top_badge = f"🎙️ **現在の読み込み話者 ({mode_label})**: 👤 話者1 = **`{s1_short}`** ｜ 👥 話者2 = **`{s2_short}`**"
+    # Speaker Embeddingタブ側のカード表示は常にSpeaker Embedding基準で表示
+    _, s1_embed_card = _describe_slot_speaker("tab_speaker_embed", spk1_dd, spk1_up, spk1_raw, None)
+    _, s2_embed_card = _describe_slot_speaker("tab_speaker_embed", spk2_dd, spk2_up, spk2_raw, None)
+    return top_badge, s1_embed_card, s2_embed_card
+
+
+def _save_dialogue_state_to_config(
+    *,
+    active: bool,
+    extract_quotes: bool | None = None,
+    spks: list[str] | None = None,
+    caps: list[str] | None = None,
+    raw_text: str | None = None,
+) -> None:
+    """行別リストの展開状態・各行の話者/個別Caption・一括テキストを irodori_config.json へ永続化する。"""
+    try:
+        cfg = _load_saved_config()
+        cfg["dialogue_active"] = bool(active)
+        if extract_quotes is not None:
+            cfg["dialogue_extract_quotes"] = bool(extract_quotes)
+        if raw_text is not None:
+            cfg["text"] = str(raw_text)
+        if spks is not None:
+            saved_lines: list[dict[str, str]] = []
+            for idx, spk_val in enumerate(spks):
+                s_clean = str(spk_val) if str(spk_val) in LINE_SPEAKER_CHOICES else SPEAKER_CHOICE_SPK1
+                c_clean = str(caps[idx] or "") if (caps is not None and idx < len(caps)) else ""
+                saved_lines.append({"speaker": s_clean, "caption": c_clean})
+            cfg["dialogue_lines"] = saved_lines
+        elif not active:
+            cfg["dialogue_lines"] = []
+        _save_config(cfg)
+    except Exception as e:
+        print(f"[Config Warning] Failed to save dialogue state: {e}")
+
+
+def _on_apply_dialogue_lines(
+    raw_text: str,
+    extract_quotes: bool,
+    prev_active: bool,
+    prev_count: int,
+    active_tab: str,
+    spk2_dd: str | None,
+    spk2_upload: object,
+    spk2_raw: str | None,
+    ref_state_2: list[str] | None,
+    *prev_spks_and_caps: object,
+) -> tuple[object, ...]:
+    """一括テキスト欄の内容を行別リストへ展開し、既存行の話者・個別Captionを極力引き継ぐ。"""
+    raw_lines = [t.strip() for t in (raw_text or "").split("\n") if t.strip()]
+    if not raw_lines:
+        gr.Warning("一括テキスト欄が空のため、行別リストへ反映できません。")
+        noop = [gr.update() for _ in range(4 * MAX_GRADIO_LINES_LIMIT)]
+        return (*noop, gr.update(), bool(prev_active), int(prev_count or 0))
+
+    if len(raw_lines) > MAX_GRADIO_LINES_LIMIT:
+        gr.Warning(f"最大行数は {MAX_GRADIO_LINES_LIMIT} 行です。先頭 {MAX_GRADIO_LINES_LIMIT} 行のみ行別リストへ反映しました。")
+        raw_lines = raw_lines[:MAX_GRADIO_LINES_LIMIT]
+
+    count = len(raw_lines)
+    prev_count_int = int(prev_count or 0)
+    prev_spks = list(prev_spks_and_caps[:MAX_GRADIO_LINES_LIMIT])
+    prev_caps = list(prev_spks_and_caps[MAX_GRADIO_LINES_LIMIT:])
+    has_spk2 = _has_speaker2_configured(active_tab, spk2_dd, spk2_upload, spk2_raw, ref_state_2)
+
+    row_updates: list[object] = []
+    spk_updates: list[object] = []
+    text_updates: list[object] = []
+    cap_updates: list[object] = []
+    saved_spks: list[str] = []
+    saved_caps: list[str] = []
+
+    for i in range(MAX_GRADIO_LINES_LIMIT):
+        if i < count:
+            script_spk, body_text = _parse_dialogue_script_line(raw_lines[i], bool(extract_quotes))
+            row_updates.append(gr.update(visible=True))
+            text_updates.append(gr.update(value=body_text, label=_format_line_text_label(i, script_spk)))
+            if prev_active and i < prev_count_int:
+                prev_s = prev_spks[i] if i < len(prev_spks) else SPEAKER_CHOICE_SPK1
+                spk_val = prev_s if prev_s in LINE_SPEAKER_CHOICES else SPEAKER_CHOICE_SPK1
+                cap_val = str(prev_caps[i] or "") if i < len(prev_caps) else ""
+            else:
+                if has_spk2:
+                    spk_val = SPEAKER_CHOICE_SPK1 if i % 2 == 0 else SPEAKER_CHOICE_SPK2
+                else:
+                    spk_val = SPEAKER_CHOICE_SPK1
+                cap_val = ""
+            spk_updates.append(gr.update(value=spk_val))
+            cap_updates.append(gr.update(value=cap_val))
+            saved_spks.append(spk_val)
+            saved_caps.append(cap_val)
+        else:
+            row_updates.append(gr.update(visible=False))
+            spk_updates.append(gr.update(value=SPEAKER_CHOICE_SPK1))
+            text_updates.append(gr.update(value="", label=_format_line_text_label(i, "")))
+            cap_updates.append(gr.update(value=""))
+
+    _save_dialogue_state_to_config(
+        active=True,
+        extract_quotes=bool(extract_quotes),
+        spks=saved_spks,
+        caps=saved_caps,
+        raw_text=str(raw_text or ""),
+    )
+
+    return (
+        *row_updates,
+        *spk_updates,
+        *text_updates,
+        *cap_updates,
+        gr.update(value=_format_dialogue_status(True, count)),
+        True,
+        count,
+    )
+
+
+def _on_auto_alternate_speakers(
+    raw_text: str,
+    extract_quotes: bool,
+    prev_active: bool,
+    prev_count: int,
+    *prev_caps: object,
+) -> tuple[object, ...]:
+    """行別リストの話者を 話者1 ⇔ 話者2 へ交互に一括割り当てする（未展開時は自動展開）。"""
+    prev_count_int = int(prev_count or 0)
+    if prev_active and prev_count_int > 0:
+        row_updates = [gr.update(visible=(i < prev_count_int)) for i in range(MAX_GRADIO_LINES_LIMIT)]
+        alt_spks = [SPEAKER_CHOICE_SPK1 if i % 2 == 0 else SPEAKER_CHOICE_SPK2 for i in range(prev_count_int)]
+        keep_caps = [str(prev_caps[i] or "") if i < len(prev_caps) else "" for i in range(prev_count_int)]
+        spk_updates = [
+            gr.update(value=alt_spks[i] if i < prev_count_int else SPEAKER_CHOICE_SPK1)
+            for i in range(MAX_GRADIO_LINES_LIMIT)
+        ]
+        text_updates = [gr.update() if i < prev_count_int else gr.update(value="", label=_format_line_text_label(i, "")) for i in range(MAX_GRADIO_LINES_LIMIT)]
+        cap_updates = [gr.update() if i < prev_count_int else gr.update(value="") for i in range(MAX_GRADIO_LINES_LIMIT)]
+        _save_dialogue_state_to_config(
+            active=True,
+            extract_quotes=bool(extract_quotes),
+            spks=alt_spks,
+            caps=keep_caps,
+        )
+        return (
+            *row_updates,
+            *spk_updates,
+            *text_updates,
+            *cap_updates,
+            gr.update(value=_format_dialogue_status(True, prev_count_int)),
+            True,
+            prev_count_int,
+        )
+
+    raw_lines = [t.strip() for t in (raw_text or "").split("\n") if t.strip()]
+    if not raw_lines:
+        gr.Warning("一括テキスト欄が空のため、自動交互割当を行えません。")
+        noop = [gr.update() for _ in range(4 * MAX_GRADIO_LINES_LIMIT)]
+        return (*noop, gr.update(), False, 0)
+
+    if len(raw_lines) > MAX_GRADIO_LINES_LIMIT:
+        gr.Warning(f"最大行数は {MAX_GRADIO_LINES_LIMIT} 行です。先頭 {MAX_GRADIO_LINES_LIMIT} 行のみ展開しました。")
+        raw_lines = raw_lines[:MAX_GRADIO_LINES_LIMIT]
+
+    count = len(raw_lines)
+    row_updates = []
+    spk_updates = []
+    text_updates = []
+    cap_updates = []
+    saved_spks: list[str] = []
+    saved_caps: list[str] = []
+    for i in range(MAX_GRADIO_LINES_LIMIT):
+        if i < count:
+            script_spk, body_text = _parse_dialogue_script_line(raw_lines[i], bool(extract_quotes))
+            row_updates.append(gr.update(visible=True))
+            spk_val = SPEAKER_CHOICE_SPK1 if i % 2 == 0 else SPEAKER_CHOICE_SPK2
+            spk_updates.append(gr.update(value=spk_val))
+            text_updates.append(gr.update(value=body_text, label=_format_line_text_label(i, script_spk)))
+            cap_val = str(prev_caps[i] or "") if i < len(prev_caps) else ""
+            cap_updates.append(gr.update(value=cap_val))
+            saved_spks.append(spk_val)
+            saved_caps.append(cap_val)
+        else:
+            row_updates.append(gr.update(visible=False))
+            spk_updates.append(gr.update(value=SPEAKER_CHOICE_SPK1))
+            text_updates.append(gr.update(value="", label=_format_line_text_label(i, "")))
+            cap_updates.append(gr.update(value=""))
+
+    _save_dialogue_state_to_config(
+        active=True,
+        extract_quotes=bool(extract_quotes),
+        spks=saved_spks,
+        caps=saved_caps,
+        raw_text=str(raw_text or ""),
+    )
+
+    return (
+        *row_updates,
+        *spk_updates,
+        *text_updates,
+        *cap_updates,
+        gr.update(value=_format_dialogue_status(True, count)),
+        True,
+        count,
+    )
+
+
+def _on_swap_dialogue_speakers(
+    prev_active: bool,
+    prev_count: int,
+    *current_spks: object,
+) -> tuple[object, ...]:
+    """展開中の各行の 話者1 ⇔ 話者2 を一括で入れ替える（参照なしはそのまま維持）。"""
+    prev_count_int = int(prev_count or 0)
+    if not prev_active or prev_count_int <= 0:
+        gr.Warning("先に行別リストを展開してください。")
+        return tuple(gr.update() for _ in range(MAX_GRADIO_LINES_LIMIT))
+
+    updates: list[object] = []
+    swapped_spks: list[str] = []
+    for i in range(MAX_GRADIO_LINES_LIMIT):
+        if i < prev_count_int:
+            cur = current_spks[i] if i < len(current_spks) else SPEAKER_CHOICE_SPK1
+            if cur == SPEAKER_CHOICE_SPK1:
+                updates.append(gr.update(value=SPEAKER_CHOICE_SPK2))
+                swapped_spks.append(SPEAKER_CHOICE_SPK2)
+            elif cur == SPEAKER_CHOICE_SPK2:
+                updates.append(gr.update(value=SPEAKER_CHOICE_SPK1))
+                swapped_spks.append(SPEAKER_CHOICE_SPK1)
+            else:
+                updates.append(gr.update())
+                swapped_spks.append(str(cur) if str(cur) in LINE_SPEAKER_CHOICES else SPEAKER_CHOICE_SPK1)
+        else:
+            updates.append(gr.update())
+    try:
+        cfg = _load_saved_config()
+        existing = cfg.get("dialogue_lines", [])
+        if not isinstance(existing, list):
+            existing = []
+        new_lines = []
+        for idx, spk_v in enumerate(swapped_spks):
+            old_cap = str(existing[idx].get("caption", "") or "") if (idx < len(existing) and isinstance(existing[idx], dict)) else ""
+            new_lines.append({"speaker": spk_v, "caption": old_cap})
+        cfg["dialogue_active"] = True
+        cfg["dialogue_lines"] = new_lines
+        _save_config(cfg)
+    except Exception as e:
+        print(f"[Config Warning] Failed to save swapped speakers: {e}")
+    return tuple(updates)
+
+
+def _on_set_all_speaker1(prev_active: bool, prev_count: int) -> tuple[object, ...]:
+    """展開中の全行の話者を 話者1 に統一する。"""
+    prev_count_int = int(prev_count or 0)
+    if not prev_active or prev_count_int <= 0:
+        gr.Warning("先に行別リストを展開してください。")
+        return tuple(gr.update() for _ in range(MAX_GRADIO_LINES_LIMIT))
+    try:
+        cfg = _load_saved_config()
+        existing = cfg.get("dialogue_lines", [])
+        if not isinstance(existing, list):
+            existing = []
+        new_lines = []
+        for idx in range(prev_count_int):
+            old_cap = str(existing[idx].get("caption", "") or "") if (idx < len(existing) and isinstance(existing[idx], dict)) else ""
+            new_lines.append({"speaker": SPEAKER_CHOICE_SPK1, "caption": old_cap})
+        cfg["dialogue_active"] = True
+        cfg["dialogue_lines"] = new_lines
+        _save_config(cfg)
+    except Exception as e:
+        print(f"[Config Warning] Failed to save all-speaker1 state: {e}")
+    return tuple(gr.update(value=SPEAKER_CHOICE_SPK1) for _ in range(MAX_GRADIO_LINES_LIMIT))
+
+
+def _on_clear_dialogue_lines() -> tuple[object, ...]:
+    """行別リストを閉じて通常モードへ戻す。"""
+    _save_dialogue_state_to_config(active=False)
+    row_updates = [gr.update(visible=False) for _ in range(MAX_GRADIO_LINES_LIMIT)]
+    spk_updates = [gr.update(value=SPEAKER_CHOICE_SPK1) for _ in range(MAX_GRADIO_LINES_LIMIT)]
+    text_updates = [gr.update(value="", label=_format_line_text_label(i, "")) for i in range(MAX_GRADIO_LINES_LIMIT)]
+    cap_updates = [gr.update(value="") for _ in range(MAX_GRADIO_LINES_LIMIT)]
+    return (
+        *row_updates,
+        *spk_updates,
+        *text_updates,
+        *cap_updates,
+        gr.update(value=_format_dialogue_status(False, 0)),
+        False,
+        0,
+    )
+
+
+def _resolve_pattern_base(raw_pattern: str, stamp_date: str, stamp_time: str) -> tuple[str, bool]:
+    """出力ファイル名パターンから %filename% を除いた共通プレフィックス部分と %filename% 含有有無を返す。"""
+    has_filename_tag = "%filename%" in raw_pattern
+    resolved = raw_pattern.replace("%date%", stamp_date).replace("%time%", stamp_time)
+    resolved_without_file = resolved.replace("%filename%", "")
+    while "__" in resolved_without_file:
+        resolved_without_file = resolved_without_file.replace("__", "_")
+    resolved_without_file = resolved_without_file.strip("_")
+    return resolved_without_file, has_filename_tag
+
+
+def _build_individual_output_filename(
+    raw_pattern: str,
+    stamp_date: str,
+    stamp_time: str,
+    num_str: str,
+    line_stem: str,
+    total_files: int,
+) -> str:
+    """個別WAVのファイル名を生成する（複数ファイル時は連番を話者名より前に配置し、名前順ソート＝テキスト順を保証）。"""
+    if not raw_pattern:
+        return f"irodori_{num_str}.wav" if total_files > 1 else "irodori.wav"
+
+    if total_files <= 1:
+        resolved = (
+            raw_pattern.replace("%date%", stamp_date)
+            .replace("%time%", stamp_time)
+            .replace("%filename%", line_stem)
+        )
+        while "__" in resolved:
+            resolved = resolved.replace("__", "_")
+        resolved = resolved.strip("_")
+        return f"irodori_{resolved}.wav" if resolved else "irodori.wav"
+
+    base_prefix, has_filename_tag = _resolve_pattern_base(raw_pattern, stamp_date, stamp_time)
+    parts = ["irodori"]
+    if base_prefix:
+        parts.append(base_prefix)
+    parts.append(num_str)
+    if has_filename_tag and line_stem:
+        parts.append(line_stem)
+    return "_".join(parts) + ".wav"
+
+
+def _build_merged_output_filename(
+    raw_pattern: str,
+    stamp_date: str,
+    stamp_time: str,
+    merge_suffix: str,
+    merged_stem: str,
+) -> str:
+    """全行マージWAVのファイル名を生成する（複数話者時は 話者1_x_話者2 を末尾側へ付与）。"""
+    if not raw_pattern:
+        return f"irodori_{merge_suffix}.wav"
+
+    base_prefix, has_filename_tag = _resolve_pattern_base(raw_pattern, stamp_date, stamp_time)
+    parts = ["irodori"]
+    if base_prefix:
+        parts.append(base_prefix)
+    parts.append(merge_suffix)
+    if has_filename_tag and merged_stem:
+        parts.append(merged_stem)
+    return "_".join(parts) + ".wav"
 
 
 def _on_add_ref_wavs(new_files: object, current_list: list[str] | None) -> tuple[object, ...]:
@@ -384,11 +921,13 @@ def _add_emojis_with_gemini(llm_type: str, api_key: str, model_name: str, text: 
     try:
         cfg = _load_saved_config()
         cfg["llm_type"] = llm_type
+        cfg["llm_mode"] = llm_type
         cfg["gemini_api_key"] = str(api_key).strip()
         if llm_type == "Ollama (Local)":
             cfg["ollama_model"] = model_name
         else:
             cfg["gemini_model"] = model_name
+        cfg["text"] = str(text or "")
         _save_config(cfg)
     except Exception as e:
         print(f"[Config Error] Failed to save config on Add Emojis: {e}")
@@ -403,7 +942,7 @@ def _add_emojis_with_gemini(llm_type: str, api_key: str, model_name: str, text: 
     def _info_cb(msg: str):
         gr.Info(msg)
 
-    return _llm_add_emojis(
+    result_text = _llm_add_emojis(
         llm_type=llm_type,
         api_key=api_key,
         model_name=model_name,
@@ -412,6 +951,13 @@ def _add_emojis_with_gemini(llm_type: str, api_key: str, model_name: str, text: 
         warning_callback=_warn_cb,
         info_callback=_info_cb,
     )
+    try:
+        cfg = _load_saved_config()
+        cfg["text"] = str(result_text or "")
+        _save_config(cfg)
+    except Exception as e:
+        print(f"[Config Warning] Failed to save emoji text: {e}")
+    return result_text
 
 def _run_generation(
     checkpoint: str,
@@ -422,9 +968,14 @@ def _run_generation(
     enable_watermark: bool,
     text: str,
     caption: str,
-    uploaded_audio: object,
-    uploaded_speaker_embedding: object,
-    speaker_embedding_path_raw: str,
+    uploaded_audio_1: object,
+    uploaded_audio_2: object,
+    speaker_embed_dropdown_1: str,
+    uploaded_speaker_embedding_1: object,
+    speaker_embedding_path_raw_1: str,
+    speaker_embed_dropdown_2: str,
+    uploaded_speaker_embedding_2: object,
+    speaker_embedding_path_raw_2: str,
     seconds_raw: str,
     duration_scale: float,
     num_steps: int,
@@ -464,7 +1015,11 @@ def _run_generation(
     llm_type: str,
     gemini_model: str,
     ollama_model: str,
-    active_speaker_tab: str = "tab_ref_audio",
+    active_speaker_tab: str = "tab_speaker_embed",
+    dialogue_active: bool = False,
+    dialogue_line_count: int = 0,
+    extract_script_quotes: bool = True,
+    *line_ui_values: object,
     progress=gr.Progress(track_tqdm=True),
 ) -> tuple[object, ...]:
     def stdout_log(msg: str) -> None:
@@ -478,12 +1033,49 @@ def _run_generation(
         codec_precision=codec_precision,
     )
 
-    input_texts = [t.strip() for t in text.split('\n') if t.strip()]
-    if not input_texts:
-        raise gr.Error("テキストが入力されていません。")
-    # 20行超過時はエラー画面を出さず、先頭20行に自動切り詰めて安全に実行継続
-    if len(input_texts) > MAX_GRADIO_LINES_LIMIT:
-        input_texts = input_texts[:MAX_GRADIO_LINES_LIMIT]
+    top_lines = [t.strip() for t in (text or "").split("\n") if t.strip()]
+    if dialogue_active and int(dialogue_line_count or 0) > 0:
+        n_slots = MAX_GRADIO_LINES_LIMIT
+        spks = line_ui_values[:n_slots]
+        texts = line_ui_values[n_slots : 2 * n_slots]
+        caps = line_ui_values[2 * n_slots : 3 * n_slots]
+        count = min(int(dialogue_line_count), n_slots)
+        line_items: list[tuple[str, str, str]] = []
+        for i in range(count):
+            t_str = str(texts[i] or "").strip() if i < len(texts) else ""
+            if t_str:
+                s_str = str(spks[i] or SPEAKER_CHOICE_SPK1) if i < len(spks) else SPEAKER_CHOICE_SPK1
+                c_str = str(caps[i] or "").strip() if i < len(caps) else ""
+                line_items.append((s_str, t_str, c_str))
+        if not line_items:
+            raise gr.Error("行別リストに有効なテキストがありません。")
+        expected_lines = [
+            _parse_dialogue_script_line(t, bool(extract_script_quotes))[1]
+            for t in top_lines[:MAX_GRADIO_LINES_LIMIT]
+        ]
+        if expected_lines != [item[1] for item in line_items]:
+            gr.Warning(
+                "一括テキスト欄に未反映の編集があります。現在は展開済みの行別リストの内容で生成します"
+                "（変更を反映するには『📋 行別リストへ反映』を押してください）。"
+            )
+    else:
+        if not top_lines:
+            raise gr.Error("テキストが入力されていません。")
+        if len(top_lines) > MAX_GRADIO_LINES_LIMIT:
+            gr.Warning(f"最大行数は {MAX_GRADIO_LINES_LIMIT} 行です。先頭 {MAX_GRADIO_LINES_LIMIT} 行のみ生成します。")
+            top_lines = top_lines[:MAX_GRADIO_LINES_LIMIT]
+        line_items = [(SPEAKER_CHOICE_SPK1, t, "") for t in top_lines]
+
+    input_texts = [item[1] for item in line_items]
+
+    # 生成開始直前にテキストおよび行別リスト状態を先行保存（推論中の異常終了時にも入力を保護）
+    _save_dialogue_state_to_config(
+        active=bool(dialogue_active and int(dialogue_line_count or 0) > 0),
+        extract_quotes=bool(extract_script_quotes),
+        spks=[item[0] for item in line_items] if (dialogue_active and int(dialogue_line_count or 0) > 0) else None,
+        caps=[item[2] for item in line_items] if (dialogue_active and int(dialogue_line_count or 0) > 0) else None,
+        raw_text=str(text or ""),
+    )
 
     requested_candidates = int(num_candidates)
     if requested_candidates <= 0:
@@ -509,44 +1101,101 @@ def _run_generation(
 
     # タブ選択状態に応じた自動排他制御（非選択タブの設定は自動的に無効化・無視）
     if active_speaker_tab == "tab_speaker_embed":
-        ref_wav_paths = []
-        speaker_embedding = _resolve_speaker_embedding(
-            uploaded_embedding=uploaded_speaker_embedding,
-            speaker_embedding_path_raw=speaker_embedding_path_raw,
+        ref_wav_paths_1: list[str] = []
+        ref_wav_paths_2: list[str] = []
+        spk_embed_1 = _resolve_speaker_embedding(
+            dropdown_embedding=speaker_embed_dropdown_1,
+            uploaded_embedding=uploaded_speaker_embedding_1,
+            speaker_embedding_path_raw=speaker_embedding_path_raw_1,
+            slot_label="話者1 (Speaker Embedding)",
+        )
+        spk_embed_2 = _resolve_speaker_embedding(
+            dropdown_embedding=speaker_embed_dropdown_2,
+            uploaded_embedding=uploaded_speaker_embedding_2,
+            speaker_embedding_path_raw=speaker_embedding_path_raw_2,
+            slot_label="話者2 (Speaker Embedding)",
         )
     else:
-        speaker_embedding = None
-        ref_wav_paths = _resolve_ref_wavs(uploaded_audio=uploaded_audio)
+        spk_embed_1 = None
+        spk_embed_2 = None
+        ref_wav_paths_1 = _resolve_ref_wavs(uploaded_audio=uploaded_audio_1) or []
+        ref_wav_paths_2 = _resolve_ref_wavs(uploaded_audio=uploaded_audio_2) or []
 
     runtime, reloaded = get_cached_runtime(runtime_key)
     stdout_log(f"[gradio] runtime: {'reloaded' if reloaded else 'reused'}")
 
-    effective_no_ref = (not ref_wav_paths and speaker_embedding is None) or not runtime.model_cfg.use_speaker_condition_resolved
-    if effective_no_ref and not speaker_embedding:
-        ref_wav_paths = []
-
-    # 決定事項1: 参照音声もSpeaker Embeddingもキャプションもない場合のみ警告中断（いずれかの行に [caption: ...] があれば許可）
-    has_any_inline_caption = any('[caption:' in t.lower() for t in input_texts)
-    if effective_no_ref and not caption_value and not has_any_inline_caption:
-        raise gr.Error("参照音声（Reference Audio）、Speaker Embedding（.speaker.safetensors）、またはVoice Designキャプションのいずれかを指定してください。")
+    has_spk1 = bool(ref_wav_paths_1 or spk_embed_1 is not None)
+    has_spk2 = bool(ref_wav_paths_2 or spk_embed_2 is not None)
+    spk1_stem = _extract_speaker_stem(spk_embed_1) if spk_embed_1 else (Path(ref_wav_paths_1[0]).stem if ref_wav_paths_1 else "")
+    spk2_stem = _extract_speaker_stem(spk_embed_2) if spk_embed_2 else (Path(ref_wav_paths_2[0]).stem if ref_wav_paths_2 else "")
 
     ref_normalize_db = -16.0
     ref_ensure_max = True
 
     all_results: list[SamplingRequest] = []
-    for line_idx, text_item in enumerate(input_texts):
-        # 決定事項2 (案1採用): 行別キャプションおよびインライン指定を解決（絵文字は完全保持してモデルへ渡す）
-        text_with_emojis, line_caption = _resolve_line_caption(text_item, line_idx, caption_value)
-        no_ref_for_line = bool(effective_no_ref)
+    line_metas: list[dict[str, str]] = []
+    for line_idx, (spk_choice, text_item, explicit_cap) in enumerate(line_items):
+        # 個別Caption入力欄が埋まっている場合は最優先、空欄時はインライン [caption: ...] または共通Captionを適用
+        if explicit_cap:
+            text_with_emojis, _ = _resolve_line_caption(text_item, line_idx, "")
+            line_caption = explicit_cap
+        else:
+            text_with_emojis, line_caption = _resolve_line_caption(text_item, line_idx, caption_value)
+
+        if spk_choice == SPEAKER_CHOICE_SPK2:
+            if not has_spk2:
+                raise gr.Error(f"行 {line_idx + 1} で『話者2』が選択されていますが、話者2の音声または Speaker Embedding が設定されていません。")
+            line_ref_wavs = ref_wav_paths_2 or None
+            line_ref_embed = spk_embed_2
+            line_no_ref = not runtime.model_cfg.use_speaker_condition_resolved
+            line_stem = spk2_stem or "speaker2"
+            line_log_label = f"話者2: {line_stem}"
+        elif spk_choice == SPEAKER_CHOICE_NONE:
+            line_ref_wavs = None
+            line_ref_embed = None
+            line_no_ref = True
+            line_stem = "noref"
+            line_log_label = "参照なし"
+        else:
+            if has_spk2 and not has_spk1:
+                raise gr.Error(
+                    f"行 {line_idx + 1} で『話者1』が選択されていますが、話者1が未設定です（話者2のみ設定されています）。"
+                    "話者1を設定するか、行の話者選択を変更してください。"
+                )
+            if has_spk1:
+                line_ref_wavs = ref_wav_paths_1 or None
+                line_ref_embed = spk_embed_1
+                line_no_ref = not runtime.model_cfg.use_speaker_condition_resolved
+                line_stem = spk1_stem or "speaker1"
+                line_log_label = f"話者1: {line_stem}"
+            else:
+                # 話者1・話者2ともに未設定時は従来の Voice Design（参照なし）モード
+                line_ref_wavs = None
+                line_ref_embed = None
+                line_no_ref = True
+                line_stem = "noref"
+                line_log_label = "参照なし (Voice Design)"
+
+        if line_no_ref and not line_caption:
+            raise gr.Error(
+                f"行 {line_idx + 1}（{line_log_label}）には参照話者がありません。"
+                "個別Caption、共通Caption、または Speaker Embedding / 参照音声を指定してください。"
+            )
+
+        line_metas.append({
+            "stem": line_stem,
+            "label": line_log_label,
+            "text": text_item,
+        })
 
         req = SamplingRequest(
             text=text_with_emojis,
             caption=line_caption or None,
             ref_wav=None,
-            ref_wavs=ref_wav_paths or None,
+            ref_wavs=line_ref_wavs,
             ref_latent=None,
-            ref_embed=speaker_embedding,
-            no_ref=no_ref_for_line,
+            ref_embed=line_ref_embed,
+            no_ref=bool(line_no_ref),
             ref_normalize_db=ref_normalize_db,
             ref_ensure_max=bool(ref_ensure_max),
             num_candidates=requested_candidates,
@@ -561,7 +1210,7 @@ def _run_generation(
             cfg_guidance_mode=str(cfg_guidance_mode),
             cfg_scale_text=float(cfg_scale_text),
             cfg_scale_caption=float(cfg_scale_caption),
-            cfg_scale_speaker=0.0 if effective_no_ref else float(cfg_scale_speaker),
+            cfg_scale_speaker=0.0 if line_no_ref else float(cfg_scale_speaker),
             cfg_scale=cfg_scale,
             cfg_min_t=float(cfg_min_t),
             cfg_max_t=float(cfg_max_t),
@@ -584,9 +1233,13 @@ def _run_generation(
     total_lines = len(all_results)
     for idx, req in enumerate(all_results, start=1):
         line_preview = input_texts[idx - 1][:12] + "..." if len(input_texts[idx - 1]) > 12 else input_texts[idx - 1]
+        spk_preview = line_metas[idx - 1]["label"]
         cap_val = getattr(req, "caption", "") or ""
         cap_preview = f" | 演出: {cap_val[:18]}..." if len(cap_val) > 18 else (f" | 演出: {cap_val}" if cap_val else "")
-        progress(0.05 + 0.75 * (idx - 1) / total_lines, desc=f"[音声生成中 {idx}/{total_lines}] {line_preview}{cap_preview}")
+        progress(
+            0.05 + 0.75 * (idx - 1) / total_lines,
+            desc=f"[音声生成中 {idx}/{total_lines}] [{spk_preview}] {line_preview}{cap_preview}",
+        )
         single_result = runtime.synthesize(req, log_fn=stdout_log)
         if final_result is None:
             final_result = single_result
@@ -599,30 +1252,17 @@ def _run_generation(
     raw_out_dir = str(output_dir_input).strip() if output_dir_input else "outputs"
     raw_filename_pattern = str(filename_pattern_input).strip() if filename_pattern_input else ""
 
-    # 参照音声またはSpeaker Embeddingのファイル名を取得（拡張子なし）— %filename% タグ用
-    ref_audio_stem = ""
-    if active_speaker_tab == "tab_speaker_embed" or (not ref_wav_paths and speaker_embedding is not None):
-        embed_src = None
-        if uploaded_speaker_embedding:
-            embed_src = getattr(uploaded_speaker_embedding, "name", str(uploaded_speaker_embedding))
-        elif speaker_embedding_path_raw:
-            embed_src = str(speaker_embedding_path_raw).strip()
+    # マージファイル末尾付与用の話者名（出現順ユニーク）を解決
+    used_real_stems = list(dict.fromkeys(
+        meta["stem"] for meta in line_metas if meta["stem"] and meta["stem"] != "noref"
+    ))
+    if len(used_real_stems) >= 2:
+        merged_stem = "_x_".join(used_real_stems)
+    elif len(used_real_stems) == 1:
+        merged_stem = used_real_stems[0]
+    else:
+        merged_stem = "noref"
 
-        if embed_src:
-            stem = Path(embed_src).stem
-            # 例: "nodoka.speaker" や "checkpoint_final.speaker" の場合、末尾の ".speaker" を除去
-            if stem.endswith(".speaker"):
-                stem = stem[:-8]
-            ref_audio_stem = stem
-    elif ref_wav_paths:
-        ref_audio_stem = Path(ref_wav_paths[0]).stem
-    elif uploaded_audio:
-        if isinstance(uploaded_audio, (list, tuple)):
-            if len(uploaded_audio) > 0 and uploaded_audio[0]:
-                ref_audio_stem = Path(str(uploaded_audio[0])).stem
-        else:
-            ref_audio_stem = Path(str(uploaded_audio)).stem
-    
     # 指定された設定を設定ファイルに記憶
     cfg = _load_saved_config()
 
@@ -635,6 +1275,7 @@ def _run_generation(
     cfg["filename_pattern"] = raw_filename_pattern
     cfg["gemini_api_key"] = str(gemini_api_key).strip()
     cfg["llm_type"] = str(llm_type).strip()
+    cfg["llm_mode"] = str(llm_type).strip()
     cfg["gemini_model"] = str(gemini_model).strip()
     cfg["ollama_model"] = str(ollama_model).strip()
     cfg["pad_silence_front_sec"] = float(pad_silence_front_sec)
@@ -654,11 +1295,15 @@ def _run_generation(
     cfg["cfg_scale_text"] = float(cfg_scale_text)
     cfg["cfg_scale_caption"] = float(cfg_scale_caption)
     cfg["cfg_scale_speaker"] = float(cfg_scale_speaker)
+    cfg["text"] = str(text or "")
     cfg["caption"] = str(caption).strip() if caption else ""
     cfg["seconds_raw"] = str(seconds_raw).strip() if seconds_raw else ""
     cfg["duration_scale"] = float(duration_scale)
     cfg["t_schedule_mode"] = str(t_schedule_mode).strip()
     cfg["sway_coeff"] = float(sway_coeff)
+    cfg["active_speaker_tab"] = str(active_speaker_tab)
+    cfg["speaker_embed_dropdown_1"] = "" if speaker_embed_dropdown_1 == SPEAKER_EMBED_NONE else str(speaker_embed_dropdown_1 or "")
+    cfg["speaker_embed_dropdown_2"] = "" if speaker_embed_dropdown_2 == SPEAKER_EMBED_NONE else str(speaker_embed_dropdown_2 or "")
     _save_config(cfg)
     
     # プレースホルダー（マクロ）の置換処理（一般的な%YYYY%, %MM%, %DD%等の様式に対応）
@@ -683,11 +1328,10 @@ def _run_generation(
     all_out_paths: list[str] = []
     total_files = len(result.audios)
     import torch
-    num_front_frames = int(float(pad_silence_front_sec) * result.sample_rate) if pad_silence_front_sec else 0
-    num_back_frames = int(float(pad_silence_back_sec) * result.sample_rate) if pad_silence_back_sec else 0
     
     # マージ用に、前後のパディングを載せる前のトリミング済み音声を保持するリスト
     trimmed_audios_list: list[torch.Tensor] = []
+    cand_count = int(num_candidates) if num_candidates else 1
 
     for i, audio in enumerate(result.audios, start=1):
         # 元々の音声の最初と最後にある無音区間（ノイズ閾値以下）をトリミング
@@ -709,33 +1353,23 @@ def _run_generation(
             sample_rate=result.sample_rate,
         )
 
-        cand_count = int(num_candidates) if num_candidates else 1
         line_idx = (i - 1) // cand_count + 1
         cand_idx = (i - 1) % cand_count + 1
+        line_stem = line_metas[line_idx - 1]["stem"] if (line_idx - 1) < len(line_metas) else ""
 
         if cand_count > 1:
             num_str = f"B{cand_idx:02d}-L{line_idx:02d}"
         else:
             num_str = f"{line_idx:03d}"
 
-        if raw_filename_pattern:
-            resolved_name = raw_filename_pattern
-            resolved_name = resolved_name.replace("%date%", stamp_date)
-            resolved_name = resolved_name.replace("%time%", stamp_time)
-            resolved_name = resolved_name.replace("%filename%", ref_audio_stem)
-            # %filename% 展開で空文字になった場合の連続アンダースコアを正規化
-            while "__" in resolved_name:
-                resolved_name = resolved_name.replace("__", "_")
-            resolved_name = resolved_name.strip("_")
-            if total_files > 1:
-                filename = f"irodori_{resolved_name}_{num_str}.wav"
-            else:
-                filename = f"irodori_{resolved_name}.wav"
-        else:
-            if total_files > 1:
-                filename = f"irodori_{num_str}.wav"
-            else:
-                filename = f"irodori.wav"
+        filename = _build_individual_output_filename(
+            raw_pattern=raw_filename_pattern,
+            stamp_date=stamp_date,
+            stamp_time=stamp_time,
+            num_str=num_str,
+            line_stem=line_stem,
+            total_files=total_files,
+        )
             
         out_path = save_wav(
             out_dir / filename,
@@ -744,9 +1378,6 @@ def _run_generation(
         )
         all_out_paths.append(str(out_path))
 
-    # 候補数（num_candidates）を取得
-    cand_count = int(num_candidates) if num_candidates else 1
-    
     merged_wav_paths = []
     
     # 各候補の系列（0 ... cand_count-1）ごとにループ
@@ -762,17 +1393,13 @@ def _run_generation(
         if len(merge_candidates) > 1:
             progress(0.93, desc="[結合処理中] 全行WAVマージファイルを結合中...")
             merge_suffix = f"MERGED_B{c_idx + 1:02d}"
-            if raw_filename_pattern:
-                resolved_name = raw_filename_pattern
-                resolved_name = resolved_name.replace("%date%", stamp_date)
-                resolved_name = resolved_name.replace("%time%", stamp_time)
-                resolved_name = resolved_name.replace("%filename%", ref_audio_stem)
-                while "__" in resolved_name:
-                    resolved_name = resolved_name.replace("__", "_")
-                resolved_name = resolved_name.strip("_")
-                output_filename = f"irodori_{resolved_name}_{merge_suffix}.wav"
-            else:
-                output_filename = f"irodori_{merge_suffix}.wav"
+            output_filename = _build_merged_output_filename(
+                raw_pattern=raw_filename_pattern,
+                stamp_date=stamp_date,
+                stamp_time=stamp_time,
+                merge_suffix=merge_suffix,
+                merged_stem=merged_stem,
+            )
 
             merged_path = out_dir / output_filename
             print(f"\n[WAV Merger] --- STARTING MERGE PROCESS FOR CANDIDATE {c_idx + 1} ---")
@@ -797,7 +1424,10 @@ def _run_generation(
         f"[Summary] {len(input_texts)} input lines processed.",
         f"{runtime_msg}",
         f"Total Candidates Generated: {len(result.audios)}",
-        *[f"Input Line {idx+1} ({input_texts[idx]}): " for idx in range(len(input_texts))],
+        *[
+            f"Input Line {idx+1} [{line_metas[idx]['label']}] ({input_texts[idx]}): "
+            for idx in range(len(input_texts))
+        ],
         *[f"  -> Saved Candidate {k+1}: {path}" for k, path in enumerate(all_out_paths)],
     ]
     
@@ -817,7 +1447,7 @@ def _run_generation(
     stdout_log(f"[gradio] saved {len(all_out_paths)} candidates across all inputs")
 
     # 1. 個別プレイヤーの更新情報リスト (MAX_GRADIO_CANDIDATES_LIMIT * MAX_GRADIO_LINES_LIMIT 個分)
-    audio_updates = [gr.update(value=None) for _ in range(MAX_GRADIO_CANDIDATES_LIMIT * MAX_GRADIO_LINES_LIMIT)]
+    audio_updates = [gr.update(value=None, visible=False) for _ in range(MAX_GRADIO_CANDIDATES_LIMIT * MAX_GRADIO_LINES_LIMIT)]
     
     # 生成された音声を正しい2次元インデックス位置にマッピング
     for i, out_path in enumerate(all_out_paths):
@@ -825,7 +1455,7 @@ def _run_generation(
         c_idx = i % cand_count
         if c_idx < MAX_GRADIO_CANDIDATES_LIMIT and l_idx < MAX_GRADIO_LINES_LIMIT:
             flat_idx = c_idx * MAX_GRADIO_LINES_LIMIT + l_idx
-            audio_updates[flat_idx] = gr.update(value=out_path)
+            audio_updates[flat_idx] = gr.update(value=out_path, visible=True)
             
     # 2. マージプレイヤーの更新情報リスト (MAX_GRADIO_CANDIDATES_LIMIT 個分)
     merged_updates = [gr.update(value=None) for _ in range(MAX_GRADIO_CANDIDATES_LIMIT)]
@@ -841,13 +1471,27 @@ def _run_generation(
         else:
             accordion_updates.append(gr.update(visible=False))
 
+    load_status_line = (
+        "loaded model into memory (auto-loaded on Generate)"
+        if reloaded
+        else "model loaded (reused existing runtime)"
+    )
+    model_status_text = (
+        f"{load_status_line}\n"
+        f"checkpoint: {runtime_key.checkpoint}\n"
+        f"model_device: {runtime_key.model_device}\n"
+        f"model_precision: {runtime_key.model_precision}\n"
+        f"codec_device: {runtime_key.codec_device}\n"
+        f"codec_precision: {runtime_key.codec_precision}"
+    )
+
     progress(1.0, desc="[完了] 音声生成が完了しました！")
-    return (*audio_updates, *merged_updates, *accordion_updates, detail_text, timing_text)
+    return (*audio_updates, *merged_updates, *accordion_updates, detail_text, timing_text, model_status_text)
 
 
 def _clear_previous_audios():
     """Generateボタン押下時に直ちに前回の古いプレイヤーをクリアする"""
-    cleared_audios = [gr.update(value=None) for _ in range(MAX_GRADIO_CANDIDATES_LIMIT * MAX_GRADIO_LINES_LIMIT)]
+    cleared_audios = [gr.update(value=None, visible=False) for _ in range(MAX_GRADIO_CANDIDATES_LIMIT * MAX_GRADIO_LINES_LIMIT)]
     cleared_merged = [gr.update(value=None) for _ in range(MAX_GRADIO_CANDIDATES_LIMIT)]
     cleared_accordions = [gr.update(visible=(c == 0)) for c in range(MAX_GRADIO_CANDIDATES_LIMIT)]
     return (*cleared_audios, *cleared_merged, *cleared_accordions)
@@ -881,9 +1525,11 @@ def build_ui() -> gr.Blocks:
     RESET_CONFIRM_JS = "() => confirm('このアコーディオンの設定を出荷時初期値（デフォルト）にリセットしますか？\\n※現在の設定値は破棄されます。')"
 
     default_api_key = saved.get("gemini_api_key", "")
-    default_llm_type = saved.get("llm_mode", "Gemini API")
-    default_gemini_model = saved.get("gemini_model", "")
-    default_ollama_model = saved.get("ollama_model", "")
+    default_llm_type = saved.get("llm_type") or saved.get("llm_mode", "Gemini API")
+    if default_llm_type not in ("Gemini API", "Ollama (Local)"):
+        default_llm_type = "Gemini API"
+    default_gemini_model = str(saved.get("gemini_model", "") or "").strip()
+    default_ollama_model = str(saved.get("ollama_model", "") or "").strip()
     default_checkpoint = saved.get("checkpoint", _default_checkpoint())
     default_model_device = saved.get("model_device", _default_model_device())
     default_codec_device = saved.get("codec_device", _default_codec_device())
@@ -903,8 +1549,8 @@ def build_ui() -> gr.Blocks:
         default_codec_precision = codec_precision_choices[0]
 
     with gr.Blocks(title="【改造版】Irodori-TTS Enhanced Plus") as demo:
-        gr.Markdown("# Irodori-TTS Enhanced Plus v0.3.1（機能拡張・魔改造版）")
-        gr.Markdown("**機能:** テキスト入力欄に複数行で入力すると、各行が独立した生成リクエストとして連続実行されます。")
+        gr.Markdown("# Irodori-TTS Enhanced Plus v0.5.0（機能拡張・魔改造版）")
+        gr.Markdown("**機能:** テキスト入力欄に複数行（最大50行）で入力し、一括生成または行別リストによる2話者掛け合い・行別演出生成が可能です。")
 
         with gr.Accordion("LLM Settings (Emoji Support)", open=bool(acc_open.get("llm_settings", False)), elem_classes=["custom-accordion-box"]) as acc_llm:
             import os
@@ -928,13 +1574,19 @@ def build_ui() -> gr.Blocks:
                     print(f"[Ollama] 接続に失敗しました（未起動）。")
                 return [], gr.update(choices=["⚠️ Ollama未起動 (ローカルで起動してください)"], value="⚠️ Ollama未起動 (ローカルで起動してください)", label="Ollama Model (未接続)")
 
-            # 初期起動時のOllama検出
+            # 初期起動時のOllama検出（前回選択モデルが一覧にあれば優先復元）
             initial_ollama_choices, initial_ollama_update = _get_ollama_models()
-            active_ollama_model = initial_ollama_choices[0] if initial_ollama_choices else "⚠️ Ollama未起動 (ローカルで起動してください)"
+            if default_ollama_model and default_ollama_model in initial_ollama_choices:
+                active_ollama_model = default_ollama_model
+            else:
+                active_ollama_model = initial_ollama_choices[0] if initial_ollama_choices else "⚠️ Ollama未起動 (ローカルで起動してください)"
 
-            # 初期起動時のGemini最新モデル動的検出
+            # 初期起動時のGemini最新モデル動的検出（前回選択モデルが一覧にあれば優先復元）
             initial_gemini_choices = _get_gemini_models(default_api_key)
-            active_gemini_model = initial_gemini_choices[0] if initial_gemini_choices else "gemini-2.5-flash"
+            if default_gemini_model and default_gemini_model in initial_gemini_choices:
+                active_gemini_model = default_gemini_model
+            else:
+                active_gemini_model = initial_gemini_choices[0] if initial_gemini_choices else "gemini-2.5-flash"
 
             gemini_api_key = gr.Textbox(
                 label="Gemini API Key",
@@ -984,8 +1636,8 @@ def build_ui() -> gr.Blocks:
             )
             gr.HTML("""
             <div class="tag-info-box">
-                📝 <b>使用可能タグ:</b> <code>%date%</code> (日付 YYYY-MM-DD) / <code>%time%</code> (時刻 HH-mm-SS) / <code>%filename%</code> (参照音声名)<br>
-                — 空欄時は <code>irodori_連番.wav</code>、パターン指定時は <code>irodori_{パターン}_連番.wav</code> で出力されます。
+                📝 <b>使用可能タグ:</b> <code>%date%</code> (日付 YYYY-MM-DD) / <code>%time%</code> (時刻 HH-mm-SS) / <code>%filename%</code> (各行の話者名)<br>
+                — 空欄時は <code>irodori_連番.wav</code>、パターン指定時は複数行出力時にファイル名順＝テキスト順が一致するよう <code>irodori_{共通パターン}_{連番}_{話者名}.wav</code> 形式で出力されます（単発1行出力時は <code>irodori_{パターン}.wav</code>）。
             </div>
             """)
             with gr.Row():
@@ -1109,11 +1761,15 @@ def build_ui() -> gr.Blocks:
             with gr.Row():
                 reset_model_ctrl_btn = gr.Button("🔄 モデル設定を一括リセット", variant="stop")
 
+        with gr.Row():
+            gr.Markdown(f"**📝 一括テキスト入力（最大 {MAX_GRADIO_LINES_LIMIT} 行）**")
+            clear_text_btn = gr.Button("🗑️ テキストクリア", variant="secondary", scale=0)
         text = gr.Textbox(
             label=f"Text (Enter one sentence/phrase per line - 最大{MAX_GRADIO_LINES_LIMIT}行まで)",
             lines=8,
+            value=saved.get("text", ""),
             elem_id="irodori-text-input",
-            info=f"※最大{MAX_GRADIO_LINES_LIMIT}行まで入力可能です。21行目以降の改行・追加入力は物理的に制限されます。"
+            info=f"※最大{MAX_GRADIO_LINES_LIMIT}行まで入力可能です。2話者掛け合いや行別話者設定を使う場合は、下の話者ファイル設定後に『📋 行別リストへ反映』を押してください。"
         )
         build_custom_emoji_palette(text)
         
@@ -1125,7 +1781,223 @@ def build_ui() -> gr.Blocks:
                 scale=1
             )
             add_emoji_btn = gr.Button("✨ Add Emojis", variant="secondary", scale=2)
-        
+
+        default_speaker_tab = saved.get("active_speaker_tab", "tab_speaker_embed")
+        if default_speaker_tab not in ("tab_speaker_embed", "tab_ref_audio"):
+            default_speaker_tab = "tab_speaker_embed"
+
+        speaker_embed_choices = _list_speaker_embedding_choices()
+        speaker_embed_choice_values = [val for _, val in speaker_embed_choices]
+        saved_spk1_dd = str(saved.get("speaker_embed_dropdown_1", "") or "")
+        saved_spk2_dd = str(saved.get("speaker_embed_dropdown_2", "") or "")
+        default_spk1_dd = saved_spk1_dd if saved_spk1_dd in speaker_embed_choice_values else SPEAKER_EMBED_NONE
+        default_spk2_dd = saved_spk2_dd if saved_spk2_dd in speaker_embed_choice_values else SPEAKER_EMBED_NONE
+
+        init_top_badge, init_spk1_badge, init_spk2_badge = _build_speaker_badges(
+            default_speaker_tab, default_spk1_dd, None, "", default_spk2_dd, None, "", [], []
+        )
+
+        active_speaker_tab = gr.State(default_speaker_tab)
+
+        with gr.Tabs(selected=default_speaker_tab):
+            with gr.Tab("🧬 Speaker Embedding (話者埋め込み safetensors・掛け合い推奨)", id="tab_speaker_embed") as tab_speaker_embed:
+                with gr.Row():
+                    gr.Markdown(
+                        "💡 **掛け合い機能は `.speaker.safetensors` の使用を推奨します**（声質の安定性および連続生成時の再エンコード負荷回避のため）。"
+                        "`models/speakers/` 配下のファイルは下の一覧から直接選択できます。"
+                    )
+                    reload_speakers_btn = gr.Button("🔄 models/speakers 一覧を再読込", variant="secondary", scale=1)
+
+                with gr.Group(elem_classes=["section-card"]):
+                    gr.HTML('<div class="section-header">👤 話者1 (Speaker 1 / メイン)</div>')
+                    spk1_active_badge_md = gr.Markdown(value=init_spk1_badge)
+                    with gr.Row():
+                        speaker_embed_dropdown_1 = gr.Dropdown(
+                            label="models/speakers から選択",
+                            choices=speaker_embed_choices,
+                            value=default_spk1_dd,
+                            scale=5,
+                            info="models/speakers 配下から直接選択できます（外部ファイルを使う場合は下の折りたたみから指定）。",
+                        )
+                        clear_embed_1_btn = gr.Button("🗑️ 話者1をクリア", variant="secondary", scale=1)
+                    with gr.Accordion("📁 外部ファイルから指定（アップロード / パス手入力）", open=False):
+                        with gr.Row():
+                            uploaded_speaker_embedding_1 = gr.File(
+                                label="Speaker Embedding Upload (.speaker.safetensors, optional)",
+                                type="filepath",
+                                file_count="single",
+                                file_types=[".safetensors"],
+                                scale=1,
+                            )
+                            speaker_embedding_path_raw_1 = gr.Textbox(
+                                label="Speaker Embedding Path (.speaker.safetensors, optional)",
+                                value="",
+                                placeholder="例: models/speakers/alice.speaker.safetensors",
+                                scale=2,
+                            )
+
+                with gr.Group(elem_classes=["section-card"]):
+                    gr.HTML('<div class="section-header">👥 話者2 (Speaker 2 / 掛け合い用・任意)</div>')
+                    spk2_active_badge_md = gr.Markdown(value=init_spk2_badge)
+                    with gr.Row():
+                        speaker_embed_dropdown_2 = gr.Dropdown(
+                            label="models/speakers から選択",
+                            choices=speaker_embed_choices,
+                            value=default_spk2_dd,
+                            scale=5,
+                            info="単一話者生成のみの場合は未選択のままで構いません。",
+                        )
+                        clear_embed_2_btn = gr.Button("🗑️ 話者2をクリア", variant="secondary", scale=1)
+                    with gr.Accordion("📁 外部ファイルから指定（アップロード / パス手入力）", open=False):
+                        with gr.Row():
+                            uploaded_speaker_embedding_2 = gr.File(
+                                label="Speaker Embedding Upload (.speaker.safetensors, optional)",
+                                type="filepath",
+                                file_count="single",
+                                file_types=[".safetensors"],
+                                scale=1,
+                            )
+                            speaker_embedding_path_raw_2 = gr.Textbox(
+                                label="Speaker Embedding Path (.speaker.safetensors, optional)",
+                                value="",
+                                placeholder="例: models/speakers/bob.speaker.safetensors",
+                                scale=2,
+                            )
+
+            with gr.Tab("🎙️ Reference Audio (参照音声クローン)", id="tab_ref_audio") as tab_ref_audio:
+                with gr.Group(elem_classes=["section-card"]):
+                    gr.HTML('<div class="section-header">👤 話者1 参照音声 (Speaker 1 / メイン)</div>')
+                    with gr.Row():
+                        ref_wavs_1 = gr.File(
+                            label="話者1 Reference Audio Upload (1個ずつドロップ、または複数一括ドロップで追加蓄積されます)",
+                            type="filepath",
+                            file_count="multiple",
+                            file_types=["audio"],
+                            scale=5,
+                        )
+                        clear_ref_1_btn = gr.Button("🗑️ 話者1参照音声を全クリア", variant="secondary", scale=1)
+
+                    accumulated_ref_state_1 = gr.State([])
+                    ref_status_msg_1 = gr.Markdown(value="", visible=False)
+                    ref_preview_players_1: list[gr.Audio] = []
+                    with gr.Column(elem_classes=["audio-results-grid-cand"]):
+                        for r_idx in range(MAX_REF_PREVIEWS):
+                            ref_player_1 = gr.Audio(
+                                label=f"話者1 参照音声 {r_idx + 1:02d} プレビュー",
+                                type="filepath",
+                                interactive=False,
+                                visible=False,
+                            )
+                            ref_preview_players_1.append(ref_player_1)
+
+                with gr.Group(elem_classes=["section-card"]):
+                    gr.HTML('<div class="section-header">👥 話者2 参照音声 (Speaker 2 / 掛け合い用・任意)</div>')
+                    with gr.Row():
+                        ref_wavs_2 = gr.File(
+                            label="話者2 Reference Audio Upload (1個ずつドロップ、または複数一括ドロップで追加蓄積されます)",
+                            type="filepath",
+                            file_count="multiple",
+                            file_types=["audio"],
+                            scale=5,
+                        )
+                        clear_ref_2_btn = gr.Button("🗑️ 話者2参照音声を全クリア", variant="secondary", scale=1)
+
+                    accumulated_ref_state_2 = gr.State([])
+                    ref_status_msg_2 = gr.Markdown(value="", visible=False)
+                    ref_preview_players_2: list[gr.Audio] = []
+                    with gr.Column(elem_classes=["audio-results-grid-cand"]):
+                        for r_idx in range(MAX_REF_PREVIEWS):
+                            ref_player_2 = gr.Audio(
+                                label=f"話者2 参照音声 {r_idx + 1:02d} プレビュー",
+                                type="filepath",
+                                interactive=False,
+                                visible=False,
+                            )
+                            ref_preview_players_2.append(ref_player_2)
+
+        saved_text_raw = str(saved.get("text", "") or "")
+        saved_extract_quotes = bool(saved.get("dialogue_extract_quotes", True))
+        saved_dialogue_active_cfg = bool(saved.get("dialogue_active", False))
+        saved_dialogue_lines_cfg = saved.get("dialogue_lines", [])
+        if not isinstance(saved_dialogue_lines_cfg, list):
+            saved_dialogue_lines_cfg = []
+
+        init_raw_lines = [t.strip() for t in saved_text_raw.split("\n") if t.strip()][:MAX_GRADIO_LINES_LIMIT]
+        init_dialogue_active = bool(saved_dialogue_active_cfg and len(init_raw_lines) > 0)
+        init_dialogue_count = len(init_raw_lines) if init_dialogue_active else 0
+
+        dialogue_active_state = gr.State(init_dialogue_active)
+        dialogue_line_count_state = gr.State(init_dialogue_count)
+        line_rows: list[gr.Row] = []
+        line_speaker_dds: list[gr.Dropdown] = []
+        line_text_boxes: list[gr.Textbox] = []
+        line_caption_boxes: list[gr.Textbox] = []
+
+        with gr.Accordion(
+            "💬 行別 話者・個別Caption 設定 (2話者掛け合い / 行別演出)",
+            open=bool(acc_open.get("dialogue_lines", True)),
+            elem_classes=["custom-accordion-box"],
+        ) as acc_dialogue:
+            dialogue_speakers_badge_md = gr.Markdown(value=init_top_badge)
+            with gr.Row():
+                apply_dialogue_btn = gr.Button("📋 行別リストへ反映", variant="primary", scale=2)
+                auto_alternate_btn = gr.Button("🔄 話者を自動交互割当 (1⇔2)", variant="secondary", scale=2)
+                swap_speakers_btn = gr.Button("🔁 話者1⇔話者2 一括入替", variant="secondary", scale=1)
+                all_spk1_btn = gr.Button("1️⃣ 全行を話者1に統一", variant="secondary", scale=1)
+                clear_dialogue_btn = gr.Button("🗑️ 閉じる・クリア", variant="secondary", scale=1)
+            extract_script_quotes = gr.Checkbox(
+                label="✂️ 台本形式（話者名：「セリフ」）から「」内のみ抽出（話者名をラベル表示）",
+                value=saved_extract_quotes,
+                info="ONの状態で反映すると、例『レム：「こんにちは」』からセリフ本文のみを抽出し、テキスト欄のラベルに【レム】と表示します。",
+            )
+            dialogue_status_md = gr.Markdown(value=_format_dialogue_status(init_dialogue_active, init_dialogue_count))
+            for l_idx in range(MAX_GRADIO_LINES_LIMIT):
+                if init_dialogue_active and l_idx < init_dialogue_count:
+                    init_script_spk, init_body_text = _parse_dialogue_script_line(init_raw_lines[l_idx], saved_extract_quotes)
+                    saved_line_obj = saved_dialogue_lines_cfg[l_idx] if l_idx < len(saved_dialogue_lines_cfg) else None
+                    if isinstance(saved_line_obj, dict):
+                        s_val = str(saved_line_obj.get("speaker", SPEAKER_CHOICE_SPK1) or SPEAKER_CHOICE_SPK1)
+                        init_spk_val = s_val if s_val in LINE_SPEAKER_CHOICES else SPEAKER_CHOICE_SPK1
+                        init_cap_val = str(saved_line_obj.get("caption", "") or "")
+                    else:
+                        init_spk_val = SPEAKER_CHOICE_SPK1
+                        init_cap_val = ""
+                    init_row_visible = True
+                else:
+                    init_script_spk = ""
+                    init_body_text = ""
+                    init_spk_val = SPEAKER_CHOICE_SPK1
+                    init_cap_val = ""
+                    init_row_visible = False
+
+                with gr.Row(visible=init_row_visible, elem_classes=["dialogue-line-row"]) as line_row:
+                    line_spk = gr.Dropdown(
+                        label=f"#{l_idx + 1:02d} 話者",
+                        choices=LINE_SPEAKER_CHOICES,
+                        value=init_spk_val,
+                        scale=1,
+                        min_width=110,
+                    )
+                    line_txt = gr.Textbox(
+                        label=_format_line_text_label(l_idx, init_script_spk),
+                        value=init_body_text,
+                        interactive=False,
+                        lines=1,
+                        scale=4,
+                        elem_classes=["dialogue-readonly-text"],
+                    )
+                    line_cap = gr.Textbox(
+                        label=f"行 {l_idx + 1:02d} 個別Caption（空欄＝共通設定）",
+                        value=init_cap_val,
+                        placeholder="空欄時は共通Caption / [caption:...] を継承",
+                        lines=1,
+                        scale=3,
+                    )
+                line_rows.append(line_row)
+                line_speaker_dds.append(line_spk)
+                line_text_boxes.append(line_txt)
+                line_caption_boxes.append(line_cap)
+
         caption = gr.Textbox(
             label="Caption / Style Prompt (Voice Design, optional / 複数行で1行毎に指定可能)",
             placeholder="【1行入力】: 全行共通のスタイル指定（例: 明るく元気な若い女性の声）\n【複数行入力】: テキスト各行に1対1で対応するスタイル指定\n※テキスト行内に [caption: ...] と書くとその行を個別上書きできます",
@@ -1133,50 +2005,6 @@ def build_ui() -> gr.Blocks:
             value=saved.get("caption", ""),
             info="声質や話し方を自然言語で指定できます。1行なら全行共通、複数行ならテキスト各行に対応して個別に適用されます。"
         )
-
-        active_speaker_tab = gr.State("tab_ref_audio")
-
-        with gr.Tabs():
-            with gr.Tab("🎙️ Reference Audio (参照音声クローン)") as tab_ref_audio:
-                with gr.Row():
-                    ref_wavs = gr.File(
-                        label="Reference Audio Upload (1個ずつドロップ、または複数一括ドロップで追加蓄積されます)",
-                        type="filepath",
-                        file_count="multiple",
-                        file_types=["audio"],
-                        scale=5,
-                    )
-                    clear_ref_btn = gr.Button("🗑️ 参照音声を全クリア", variant="secondary", scale=1)
-
-                accumulated_ref_state = gr.State([])
-                ref_status_msg = gr.Markdown(value="", visible=False)
-                ref_preview_players: list[gr.Audio] = []
-                with gr.Column(elem_classes=["audio-results-grid-cand"]):
-                    for r_idx in range(MAX_REF_PREVIEWS):
-                        ref_player = gr.Audio(
-                            label=f"参照音声 {r_idx + 1:02d} プレビュー",
-                            type="filepath",
-                            interactive=False,
-                            visible=False,
-                        )
-                        ref_preview_players.append(ref_player)
-
-            with gr.Tab("🧬 Speaker Embedding (話者埋め込み safetensors)") as tab_speaker_embed:
-                with gr.Row():
-                    uploaded_speaker_embedding = gr.File(
-                        label="Speaker Embedding Upload (.speaker.safetensors, optional)",
-                        type="filepath",
-                        file_count="single",
-                        file_types=[".safetensors"],
-                        scale=1,
-                    )
-                    speaker_embedding_path_raw = gr.Textbox(
-                        label="Speaker Embedding Path (.speaker.safetensors, optional)",
-                        value="",
-                        placeholder="例: outputs/speaker.speaker.safetensors",
-                        info="学習済みの話者埋め込み safetensors ファイルを指定します（参照音声と排他）。",
-                        scale=1,
-                    )
 
         with gr.Accordion("Duration & Speed Settings", open=bool(acc_open.get("duration_speed", False)), elem_classes=["custom-accordion-box"]) as acc_duration:
             with gr.Row():
@@ -1282,7 +2110,7 @@ def build_ui() -> gr.Blocks:
                             label=f"Generated Audio (バッチ {c + 1:02d}, 行 {l + 1:02d})",
                             type="filepath",
                             interactive=False,
-                            visible=True,
+                            visible=False,
                             elem_classes=["cand-audio-player"],
                         )
                         out_audios.append(out_audio)
@@ -1334,12 +2162,95 @@ def build_ui() -> gr.Blocks:
         def _on_llm_type_change(val: str):
             try:
                 cfg = _load_config()
-                cfg["llm_type"] = str(val).strip()
+                v = str(val).strip()
+                cfg["llm_type"] = v
+                cfg["llm_mode"] = v
                 _save_config(cfg)
             except Exception:
                 pass
 
         llm_type.change(_on_llm_type_change, inputs=[llm_type])
+
+        def _on_llm_model_change(key_name: str, val: str):
+            try:
+                v = str(val or "").strip()
+                if v and not v.startswith("⚠️"):
+                    cfg = _load_saved_config()
+                    cfg[key_name] = v
+                    _save_config(cfg)
+            except Exception:
+                pass
+
+        ollama_model.change(lambda v: _on_llm_model_change("ollama_model", v), inputs=[ollama_model])
+        gemini_model.change(lambda v: _on_llm_model_change("gemini_model", v), inputs=[gemini_model])
+
+        def _on_clear_text() -> str:
+            try:
+                cfg = _load_saved_config()
+                cfg["text"] = ""
+                _save_config(cfg)
+            except Exception:
+                pass
+            return ""
+
+        clear_text_btn.click(_on_clear_text, inputs=[], outputs=[text])
+
+        def _on_text_blur(val: str) -> None:
+            try:
+                cfg = _load_saved_config()
+                cfg["text"] = str(val or "")
+                _save_config(cfg)
+            except Exception:
+                pass
+
+        text.blur(_on_text_blur, inputs=[text], outputs=[])
+
+        def _on_extract_quotes_change(val: bool) -> None:
+            try:
+                cfg = _load_saved_config()
+                cfg["dialogue_extract_quotes"] = bool(val)
+                _save_config(cfg)
+            except Exception:
+                pass
+
+        extract_script_quotes.change(_on_extract_quotes_change, inputs=[extract_script_quotes], outputs=[])
+
+        def _make_line_field_saver(line_index: int, field_name: str):
+            def _save_single_line(val: str, is_active: bool) -> None:
+                if not is_active:
+                    return
+                try:
+                    cfg = _load_saved_config()
+                    lines_list = cfg.get("dialogue_lines", [])
+                    if not isinstance(lines_list, list):
+                        lines_list = []
+                    while len(lines_list) <= line_index:
+                        lines_list.append({"speaker": SPEAKER_CHOICE_SPK1, "caption": ""})
+                    if not isinstance(lines_list[line_index], dict):
+                        lines_list[line_index] = {"speaker": SPEAKER_CHOICE_SPK1, "caption": ""}
+                    if field_name == "speaker":
+                        s_v = str(val) if str(val) in LINE_SPEAKER_CHOICES else SPEAKER_CHOICE_SPK1
+                        lines_list[line_index]["speaker"] = s_v
+                    else:
+                        lines_list[line_index]["caption"] = str(val or "")
+                    cfg["dialogue_active"] = True
+                    cfg["dialogue_lines"] = lines_list
+                    _save_config(cfg)
+                except Exception as e:
+                    print(f"[Config Warning] Failed to save line {line_index + 1} {field_name}: {e}")
+            return _save_single_line
+
+        for l_idx in range(MAX_GRADIO_LINES_LIMIT):
+            line_speaker_dds[l_idx].change(
+                _make_line_field_saver(l_idx, "speaker"),
+                inputs=[line_speaker_dds[l_idx], dialogue_active_state],
+                outputs=[],
+            )
+            line_caption_boxes[l_idx].blur(
+                _make_line_field_saver(l_idx, "caption"),
+                inputs=[line_caption_boxes[l_idx], dialogue_active_state],
+                outputs=[],
+            )
 
         # MeanFlowモデル選択時のステップ数自動アシスト
         def _on_checkpoint_change(ckpt_val: str, current_steps: int):
@@ -1356,6 +2267,115 @@ def build_ui() -> gr.Blocks:
             outputs=[num_steps]
         )
 
+        apply_dialogue_btn.click(
+            _on_apply_dialogue_lines,
+            inputs=[
+                text,
+                extract_script_quotes,
+                dialogue_active_state,
+                dialogue_line_count_state,
+                active_speaker_tab,
+                speaker_embed_dropdown_2,
+                uploaded_speaker_embedding_2,
+                speaker_embedding_path_raw_2,
+                accumulated_ref_state_2,
+                *line_speaker_dds,
+                *line_caption_boxes,
+            ],
+            outputs=[
+                *line_rows,
+                *line_speaker_dds,
+                *line_text_boxes,
+                *line_caption_boxes,
+                dialogue_status_md,
+                dialogue_active_state,
+                dialogue_line_count_state,
+            ],
+        )
+        auto_alternate_btn.click(
+            _on_auto_alternate_speakers,
+            inputs=[text, extract_script_quotes, dialogue_active_state, dialogue_line_count_state, *line_caption_boxes],
+            outputs=[
+                *line_rows,
+                *line_speaker_dds,
+                *line_text_boxes,
+                *line_caption_boxes,
+                dialogue_status_md,
+                dialogue_active_state,
+                dialogue_line_count_state,
+            ],
+        )
+        swap_speakers_btn.click(
+            _on_swap_dialogue_speakers,
+            inputs=[dialogue_active_state, dialogue_line_count_state, *line_speaker_dds],
+            outputs=[*line_speaker_dds],
+        )
+        all_spk1_btn.click(
+            _on_set_all_speaker1,
+            inputs=[dialogue_active_state, dialogue_line_count_state],
+            outputs=[*line_speaker_dds],
+        )
+        clear_dialogue_btn.click(
+            _on_clear_dialogue_lines,
+            inputs=[],
+            outputs=[
+                *line_rows,
+                *line_speaker_dds,
+                *line_text_boxes,
+                *line_caption_boxes,
+                dialogue_status_md,
+                dialogue_active_state,
+                dialogue_line_count_state,
+            ],
+        )
+
+        badge_inputs = [
+            active_speaker_tab,
+            speaker_embed_dropdown_1,
+            uploaded_speaker_embedding_1,
+            speaker_embedding_path_raw_1,
+            speaker_embed_dropdown_2,
+            uploaded_speaker_embedding_2,
+            speaker_embedding_path_raw_2,
+            accumulated_ref_state_1,
+            accumulated_ref_state_2,
+        ]
+        badge_outputs = [dialogue_speakers_badge_md, spk1_active_badge_md, spk2_active_badge_md]
+
+        def _on_reload_speakers(cur1: str, cur2: str):
+            new_choices = _list_speaker_embedding_choices()
+            choice_vals = [val for _, val in new_choices]
+            val1 = cur1 if cur1 in choice_vals else SPEAKER_EMBED_NONE
+            val2 = cur2 if cur2 in choice_vals else SPEAKER_EMBED_NONE
+            gr.Info(f"models/speakers から {max(0, len(new_choices) - 1)} 件の話者ファイルを読み込みました。")
+            return gr.update(choices=new_choices, value=val1), gr.update(choices=new_choices, value=val2)
+
+        reload_speakers_btn.click(
+            _on_reload_speakers,
+            inputs=[speaker_embed_dropdown_1, speaker_embed_dropdown_2],
+            outputs=[speaker_embed_dropdown_1, speaker_embed_dropdown_2],
+        ).then(_build_speaker_badges, inputs=badge_inputs, outputs=badge_outputs)
+
+        clear_embed_1_btn.click(
+            lambda: (SPEAKER_EMBED_NONE, None, ""),
+            outputs=[speaker_embed_dropdown_1, uploaded_speaker_embedding_1, speaker_embedding_path_raw_1],
+        ).then(_build_speaker_badges, inputs=badge_inputs, outputs=badge_outputs)
+
+        clear_embed_2_btn.click(
+            lambda: (SPEAKER_EMBED_NONE, None, ""),
+            outputs=[speaker_embed_dropdown_2, uploaded_speaker_embedding_2, speaker_embedding_path_raw_2],
+        ).then(_build_speaker_badges, inputs=badge_inputs, outputs=badge_outputs)
+
+        for spk_ctrl in (
+            speaker_embed_dropdown_1,
+            uploaded_speaker_embedding_1,
+            speaker_embedding_path_raw_1,
+            speaker_embed_dropdown_2,
+            uploaded_speaker_embedding_2,
+            speaker_embedding_path_raw_2,
+        ):
+            spk_ctrl.change(_build_speaker_badges, inputs=badge_inputs, outputs=badge_outputs)
+
         generate_btn.click(
             _clear_previous_audios,
             inputs=[],
@@ -1364,8 +2384,10 @@ def build_ui() -> gr.Blocks:
             _run_generation,
             inputs=[
                 checkpoint, model_device, model_precision, codec_device, codec_precision,
-                enable_watermark, text, caption, accumulated_ref_state,
-                uploaded_speaker_embedding, speaker_embedding_path_raw,
+                enable_watermark, text, caption,
+                accumulated_ref_state_1, accumulated_ref_state_2,
+                speaker_embed_dropdown_1, uploaded_speaker_embedding_1, speaker_embedding_path_raw_1,
+                speaker_embed_dropdown_2, uploaded_speaker_embedding_2, speaker_embedding_path_raw_2,
                 seconds_raw, duration_scale,
                 num_steps, num_candidates, seed_raw,
                 cfg_guidance_mode, cfg_scale_text, cfg_scale_caption, cfg_scale_speaker, cfg_scale_raw,
@@ -1389,26 +2411,54 @@ def build_ui() -> gr.Blocks:
                 gemini_model,
                 ollama_model,
                 active_speaker_tab,
+                dialogue_active_state,
+                dialogue_line_count_state,
+                extract_script_quotes,
+                *line_speaker_dds,
+                *line_text_boxes,
+                *line_caption_boxes,
             ],
-            outputs=[*out_audios, *merged_audios, *group_cols, out_log, out_timing],
+            outputs=[*out_audios, *merged_audios, *group_cols, out_log, out_timing, clear_cache_msg],
         )
 
-        tab_ref_audio.select(lambda: "tab_ref_audio", outputs=[active_speaker_tab])
-        tab_speaker_embed.select(lambda: "tab_speaker_embed", outputs=[active_speaker_tab])
+        def _on_select_speaker_tab(tab_name: str) -> str:
+            try:
+                c = _load_saved_config()
+                c["active_speaker_tab"] = tab_name
+                _save_config(c)
+            except Exception:
+                pass
+            return tab_name
+
+        tab_ref_audio.select(lambda: _on_select_speaker_tab("tab_ref_audio"), outputs=[active_speaker_tab]).then(
+            _build_speaker_badges, inputs=badge_inputs, outputs=badge_outputs
+        )
+        tab_speaker_embed.select(lambda: _on_select_speaker_tab("tab_speaker_embed"), outputs=[active_speaker_tab]).then(
+            _build_speaker_badges, inputs=badge_inputs, outputs=badge_outputs
+        )
 
         model_device.change(_on_model_device_change, inputs=[model_device], outputs=[model_precision])
         codec_device.change(_on_codec_device_change, inputs=[codec_device], outputs=[codec_precision])
         load_model_btn.click(_load_model, inputs=[checkpoint, model_device, model_precision, codec_device, codec_precision, enable_watermark], outputs=[clear_cache_msg])
         clear_cache_btn.click(_clear_runtime_cache, outputs=[clear_cache_msg])
-        ref_wavs.change(
+        ref_wavs_1.change(
             _on_add_ref_wavs,
-            inputs=[ref_wavs, accumulated_ref_state],
-            outputs=[*ref_preview_players, ref_status_msg, accumulated_ref_state, ref_wavs],
-        )
-        clear_ref_btn.click(
+            inputs=[ref_wavs_1, accumulated_ref_state_1],
+            outputs=[*ref_preview_players_1, ref_status_msg_1, accumulated_ref_state_1, ref_wavs_1],
+        ).then(_build_speaker_badges, inputs=badge_inputs, outputs=badge_outputs)
+        clear_ref_1_btn.click(
             _on_clear_ref_wavs,
-            outputs=[*ref_preview_players, ref_status_msg, accumulated_ref_state, ref_wavs],
-        )
+            outputs=[*ref_preview_players_1, ref_status_msg_1, accumulated_ref_state_1, ref_wavs_1],
+        ).then(_build_speaker_badges, inputs=badge_inputs, outputs=badge_outputs)
+        ref_wavs_2.change(
+            _on_add_ref_wavs,
+            inputs=[ref_wavs_2, accumulated_ref_state_2],
+            outputs=[*ref_preview_players_2, ref_status_msg_2, accumulated_ref_state_2, ref_wavs_2],
+        ).then(_build_speaker_badges, inputs=badge_inputs, outputs=badge_outputs)
+        clear_ref_2_btn.click(
+            _on_clear_ref_wavs,
+            outputs=[*ref_preview_players_2, ref_status_msg_2, accumulated_ref_state_2, ref_wavs_2],
+        ).then(_build_speaker_badges, inputs=badge_inputs, outputs=badge_outputs)
 
 
         select_dir_btn.click(
@@ -1597,6 +2647,7 @@ def build_ui() -> gr.Blocks:
             ("output_settings", acc_output),
             ("audio_processing", acc_audio_proc),
             ("model_control", acc_model_ctrl),
+            ("dialogue_lines", acc_dialogue),
             ("duration_speed", acc_duration),
             ("sampling", acc_sampling),
             ("advanced", acc_advanced),

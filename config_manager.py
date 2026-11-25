@@ -57,7 +57,15 @@ SYSTEM_DEFAULT_CONFIG: Dict[str, Any] = {
     "gemini_model": "",
     "ollama_model": "",
     "llm_mode": "Gemini API",
+    "llm_type": "Gemini API",
+    "text": "",
     "caption": "",
+    "active_speaker_tab": "tab_speaker_embed",
+    "speaker_embed_dropdown_1": "",
+    "speaker_embed_dropdown_2": "",
+    "dialogue_active": False,
+    "dialogue_extract_quotes": True,
+    "dialogue_lines": [],
     "accordion_open": {
         "audio_processing": False,
         "model_control": False,
@@ -66,6 +74,7 @@ SYSTEM_DEFAULT_CONFIG: Dict[str, Any] = {
         "advanced": False,
         "output_settings": False,
         "llm_settings": False,
+        "dialogue_lines": True,
     },
 }
 
@@ -114,4 +123,3 @@ def get_config_value(key: str, default: Any = None) -> Any:
     """特定の設定キーの保存値を安全に取得する。"""
     cfg = load_saved_config()
     return cfg.get(key, default)
-

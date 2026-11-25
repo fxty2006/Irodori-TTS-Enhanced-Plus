@@ -292,3 +292,34 @@ body:not(.dark) .section-header {
     border-color: var(--color-accent, #0284c7) !important;
     box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.25) !important;
 }
+
+/* --- 行別 話者・個別Caption 設定リスト --- */
+.dialogue-line-row {
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 4px 6px !important;
+    margin-bottom: 4px !important;
+    border-radius: 6px !important;
+    border: 1px solid rgba(148, 163, 184, 0.25) !important;
+}
+.dark .dialogue-line-row {
+    background-color: rgba(30, 41, 59, 0.45) !important;
+}
+body:not(.dark) .dialogue-line-row {
+    background-color: rgba(241, 245, 249, 0.7) !important;
+}
+.dialogue-readonly-text textarea,
+.dialogue-readonly-text input {
+    cursor: default !important;
+    opacity: 0.92 !important;
+}
+.dark .dialogue-readonly-text textarea,
+.dark .dialogue-readonly-text input {
+    background-color: rgba(15, 23, 42, 0.8) !important;
+    color: #cbd5e1 !important;
+}
+body:not(.dark) .dialogue-readonly-text textarea,
+body:not(.dark) .dialogue-readonly-text input {
+    background-color: #f8fafc !important;
+    color: #334155 !important;
+}

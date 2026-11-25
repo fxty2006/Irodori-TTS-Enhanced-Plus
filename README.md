@@ -16,7 +16,7 @@ tags:
   - webui
 ---
 
-# Irodori-TTS Enhanced Plus (v0.4.1-stable)
+# Irodori-TTS Enhanced Plus (v0.5.0-stable)
 
 [![GitHub](https://img.shields.io/badge/GitHub-Repository-181717?logo=github)](https://github.com/fxty2006/Irodori-TTS-Enhanced-Plus)
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Mirror-FFD21E?logo=huggingface&logoColor=000)](https://huggingface.co/charanporan/Irodori-TTS-Enhanced-Plus)
@@ -31,13 +31,13 @@ tags:
 
 ## 3つの系譜と機能比較表 (3 Versions Comparison)
 
-| 機能・仕様 | ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス版 | ③ 当・魔改造版 (Irodori-TTS-Enhanced-Plus v0.4.1) |
+| 機能・仕様 | ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス版 | ③ 当・魔改造版 (Irodori-TTS-Enhanced-Plus v0.5.0) |
 |---|---|---|---|
 | **作者 / 開発者** | Aratako 氏 | 有志コミュニティ非公式スクリプト | **Charanporan** |
 | **スクリプト名** | `gradio_app.py` / `gradio_app_voicedesign.py` | `gradio_app_enhance.py` (初期) | **`gradio_app_enhance.py` (Enhanced Plus)** |
 | **ブラウザタブ名** | `Irodori-TTS Gradio` | `Irodori-TTS Gradio` | **`【改造版】Irodori-TTS Enhanced Plus`** |
 | **対象モデル** | v4.1-Small / MeanFlow / v4-Large | v3モデル中心 | **v4.1-Small / MeanFlow / v4-Large 対応** |
-| **テキスト入力** | 1行単一テキスト | 複数行一括連続生成 (改行ループ) | **複数行一括連続生成 (最大20行)** |
+| **テキスト入力・掛け合い** | 1行単一テキスト | 複数行一括連続生成 (改行ループ) | **複数行一括連続生成 (最大50行)**<br>**2話者掛け合い＆行別リストUI（話者選択DD・個別Caption指定）** |
 | **音声結合 (Merge)** | なし | あり (基本自動結合) | **あり (前後・行間無音秒数をミリ秒制御)** |
 | **音質・ノイズ対策** | なし | なし | **語尾コサイン（S字）フェードアウト (ブツ切り防止)**<br>**振幅トリミング (閾値 & マージンms)** |
 | **感情表現アシスト** | 手動絵文字入力 | Gemini 2.5 Flash のみ | **Gemini API (最新モデル自動取得) & Ollama (Local)**<br>**効果名付き感情絵文字パレットUI** |
@@ -77,6 +77,18 @@ tags:
 ---
 
 ## 改変・更新履歴 (Changelog & Release History)
+
+### `v0.5.0-stable` (2026-11-25) - 2話者掛け合い＆最大50行・行別話者/Caption管理リリース
+- **[New Feature] 2話者掛け合い機能（話者1 / 話者2 独立2スロット化）**:
+  - `🧬 Speaker Embedding (.speaker.safetensors)` および `🎙️ Reference Audio` の双方に「話者1 / 話者2」の独立2スロットを追加（タブ別排他・後方互換）。
+  - `Speaker Embedding` タブには `models/speakers/` 配下を自動スキャンして選べるドロップダウン（＋再読込ボタン）を搭載し、Speaker Inversion Studio（ポート `7861`）で作成した話者ファイルを即座に選択可能に。
+  - **【推奨・前提仕様】**: **2話者掛け合い機能は、声質の安定性および複数行連続推論時の再エンコード負荷回避のため、`.speaker.safetensors`（Speaker Embedding）の使用を想定・推奨しています。** `Reference Audio`（WAVファイル）でも2話者掛け合いは動作しますが、現行仕様では推論1行ごとに参照音声のエンコード処理が走るため生成時間が長くなります。
+- **[New Feature] 一括テキスト統合・行別リスト展開UI（最大50行対応）**:
+  - 一括 `Text` 欄の最大行数を 20 行 → **50 行** へ拡張。
+  - 直下の「💬 行別 話者・個別Caption 設定」アコーディオンで `📋 行別リストへ反映` を押すことで、入力された行数分だけ「話者選択ドロップダウン（`話者1` / `話者2` / `参照なし`）・読み取り専用テキスト・個別 Caption 入力欄」を展開（`🔄 自動交互割当 (1⇔2)`・`1️⃣ 全行を話者1に統一` ボタン付き）。
+  - テキスト編集は一括 `Text` 欄に一本化して状態不整合を防止し、未反映編集がある状態で生成した場合は警告通知を表示。
+- **[Improvement] テキスト順（出力順）とファイル名順ソートが一致するファイル命名規則**:
+  - 複数ファイル出力時、連番（`001`〜`050` / `B01-L01`〜`B03-L50`）を話者名より前方に配置（`irodori_{共通パターン}_{連番}_{話者名}.wav`）することで、エクスプローラー等のファイル名順ソートとセリフ順が常に一致するよう改善。マージファイルは複数話者使用時に `..._MERGED_B01_{話者1}_x_{話者2}.wav` 形式で出力。
 
 ### `v0.4.1-stable` (2026-11-20) - Speaker Inversion Studio メモリ完全解放・試聴カスタムプリセット・作業データ完全クリアリリース
 - **[Improvement] Step 1 / Step 2 のサブプロセス分離による VRAM・システムメモリ完全解放（`speaker_inversion_worker.py`）**:
