@@ -80,6 +80,13 @@ uv sync --frozen --python 3.10 --extra cu128
    - **話者登録・声質モデル作成ツール（Speaker Inversion Studio / ポート `7861`）**: `run_speaker_inversion_webui.bat`
    - モデルのキャッシュ（`hf_cache/`）と一時ファイル（`.tmp/`）はリポジトリ直下へ自動固定され、初回起動時にモデルが自動取得されます。
 
+### アップデート手順
+1. 起動中の WebUI の黒いウィンドウ（ポート `7860` / `7861`）をすべて閉じます。
+2. フォルダ直下の **`update_irodori_enhanced_plus.bat`** をダブルクリックします。
+   - `git pull --ff-only` で最新コードを取得し、`uv sync --frozen` で依存パッケージを同期します（既存 `.venv` が Python `3.10` の場合は `3.10` を維持します）。
+   - `hf_cache/`・`models/`・`outputs/`・`data/`・設定 JSON は保持されます。追跡ファイルにローカル変更がある場合は安全のため自動停止します。
+   - ※ `update_irodori_enhanced_plus.bat` がまだ入っていない旧版から更新する初回のみ、PowerShell でフォルダ移動後に `git pull --ff-only` を 1 回実行してください。
+
 <details>
 <summary>うまくいかないとき・別環境 / Cドライブ容量を抑えたい場合</summary>
 
@@ -127,6 +134,7 @@ uv sync --frozen --python 3.10 --extra cu128
 保守性・拡張性を最大化するため、巨大化したスクリプトを機能ごとに独立したモジュールへ完全分割しています。
 
 - **`runtime_env.py`**: キャッシュ・一時フォルダ（`HF_HOME` / `HF_DATASETS_CACHE` / `TORCH_HOME` / `TEMP` / `TMP` / `GRADIO_TEMP_DIR`）のリポジトリ相対固定と、Gradio `allowed_paths` 動的生成の共通モジュール
+- **`update_irodori_enhanced_plus.bat`**: 既存データ・設定および Python `3.10` / `3.12` 環境を保持したまま `git pull --ff-only` と `uv sync --frozen` を行う安全更新バッチ
 
 - **`gradio_app_enhance.py`**: WebUI メインオーケストレーター（UI構築・推論パイプライン統括）
 - **`config_manager.py`**: 出荷時初期値（`defaults`）と作業値（`saved`）を完全分離した2系統設定JSON管理
@@ -149,6 +157,16 @@ uv sync --frozen --python 3.10 --extra cu128
 ---
 
 ## 改変・更新履歴 (Changelog & Release History)
+
+### `v0.5.1.1-stable` 追補 (2026-12-28) - 安全アップデートバッチ追加
+- **[New Tool] `update_irodori_enhanced_plus.bat` を追加**:
+  - WebUI 終了案内、`git` / `uv` 存在チェック、追跡ファイルのローカル変更ガード、`git pull --ff-only`、既存 `.venv\pyvenv.cfg` の Python `3.10` 自動検知・維持を伴う `uv sync --frozen` を 1 本化（`hf_cache/`・`models/`・`outputs/`・`data/`・設定 JSON は非破壊保持）。
+
+### `v0.5.1.1-stable` (2026-12-28) - ワンボタン絵文字削除＆不可視残骸除去修正
+- **[New Feature] `🧹 絵文字を削除` ボタン追加（`gradio_app_enhance.py`）**:
+  - `✨ Add Emojis` の隣に一括 `Text` 欄の絵文字をワンボタン削除するボタンと通知を追加。
+- **[Fix] `remove_emojis()` の取り残し・不可視残骸バグ修正（`llm_client.py`）**:
+  - 補足面絵文字に加えて `⏸️` / `⏩`（`\u23e9-\u23fa`）・不可視文字（`U+200D` / `U+FE0F` / `U+FE0E` / `U+20E3`）・`1️⃣` 等のキーキャップ・代表 BMP 絵文字（`✨` / `❤️` / `⚠️` 等）を除去しつつ、`♪♫★☆♡♥`・句読点・日本語・改行を保護。
 
 ### `v0.5.1-stable` (2026-12-28) - Python 3.10/3.12 両対応・環境変数共通化・配布安定化リリース
 - **[Fix] Python `3.10` / `3.12` 両対応（`sentencepiece` 制約緩和）**:
