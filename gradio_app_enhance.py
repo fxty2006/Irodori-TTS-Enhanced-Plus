@@ -1792,6 +1792,7 @@ def build_ui() -> gr.Blocks:
                 scale=1
             )
             add_emoji_btn = gr.Button("✨ Add Emojis", variant="secondary", scale=2)
+            remove_emoji_btn = gr.Button("🧹 絵文字を削除", variant="secondary", scale=1)
 
         default_speaker_tab = saved.get("active_speaker_tab", "tab_speaker_embed")
         if default_speaker_tab not in ("tab_speaker_embed", "tab_ref_audio"):
@@ -2168,6 +2169,23 @@ def build_ui() -> gr.Blocks:
             _run_add_emojis,
             inputs=[llm_type, gemini_api_key, gemini_model, ollama_model, text],
             outputs=[text]
+        )
+
+        def _run_remove_emojis(txt: str) -> str:
+            raw = str(txt or "")
+            if not raw:
+                return raw
+            cleaned = _remove_emojis(raw)
+            if cleaned != raw:
+                gr.Info("テキスト内の絵文字を削除しました。")
+            else:
+                gr.Info("削除対象の絵文字は見つかりませんでした。")
+            return cleaned
+
+        remove_emoji_btn.click(
+            _run_remove_emojis,
+            inputs=[text],
+            outputs=[text],
         )
 
         def _on_llm_type_change(val: str):

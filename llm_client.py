@@ -29,9 +29,14 @@ DEFAULT_GEMINI_MODELS = [
 ]
 
 
+_EMOJI_REMOVE_RE = re.compile(
+    r"[#*0-9]\ufe0f?\u20e3|[\U00010000-\U0010ffff\u23e9-\u23fa\u2600-\u2604\u2614-\u2615\u26a0\u2728\u2763\u2764\u2b50\u2b55\ufe0e\ufe0f\u200d\u20e3]"
+)
+
+
 def remove_emojis(text: str) -> str:
-    """テキストから既存の絵文字を削除する（日本語の句読点は保護）"""
-    return re.sub(r'[\U00010000-\U0010ffff]', '', text)
+    """テキストから絵文字および不可視結合残骸を削除する（日本語の句読点・♪★☆♡♥等は保護）"""
+    return _EMOJI_REMOVE_RE.sub("", text)
 
 
 def clean_llm_output(output_text: str, original_text: str) -> str:
