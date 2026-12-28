@@ -16,7 +16,7 @@ tags:
   - webui
 ---
 
-# Irodori-TTS Enhanced Plus (v0.5.0-stable)
+# Irodori-TTS Enhanced Plus (v0.5.1-stable)
 
 [![GitHub](https://img.shields.io/badge/GitHub-Repository-181717?logo=github)](https://github.com/fxty2006/Irodori-TTS-Enhanced-Plus)
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Mirror-FFD21E?logo=huggingface&logoColor=000)](https://huggingface.co/charanporan/Irodori-TTS-Enhanced-Plus)
@@ -29,9 +29,79 @@ tags:
 
 ---
 
+## 最短インストール手順（Windows / NVIDIA GPU）
+
+> **検証済み環境**: Windows 64bit / NVIDIA RTX GPU（CUDA 12.8 対応ドライバ）/ **Python `3.12`（推奨）・Python `3.10`** / `uv`  
+> **空き容量目安**: 1 モデル利用でも **15 GB 程度以上**、複数モデル（`v4-Large`・文字起こし等）を使う場合は **30 GB 以上推奨**（初回モデル取得・`.venv`・`uv` キャッシュ合計の目安）。  
+> ※ 上記以外の環境（CPU / AMD / Intel GPU、macOS / Linux、`pip` 単独導入）は本リリースで未検証です。
+
+### 前提ツール（未導入の場合のみ）
+- **Git**（`dacvae`・`silentcipher` の取得に必須）
+  ```powershell
+  winget install --id=Git.Git -e
+  ```
+- **uv**（Python 本体に同梱されないため別途必要。`uv.lock` の再現に必須）
+  ```powershell
+  winget install --id=astral-sh.uv -e
+  ```
+- ※ Git / `uv` をインストールした**後は、PowerShell を一度閉じて開き直して**ください（PATH 反映のため）。
+- **FFmpeg**（任意：話者登録・声質モデル作成ツールで `.mp3` / `.m4a` / `.mp4` 等を読み込む場合のみ）
+
+### インストール手順
+
+1. リポジトリを取得します（配置先は短い英数字パス推奨。例：`D:\Irodori-TTS-Enhanced-Plus`）。
+
+```powershell
+git clone https://github.com/fxty2006/Irodori-TTS-Enhanced-Plus.git
+```
+
+2. 取得したフォルダへ移動します。
+
+```powershell
+cd Irodori-TTS-Enhanced-Plus
+```
+
+3. 仮想環境を作成し、CUDA 12.8 版の依存パッケージを導入します（A・B のどちらか一方のみ実行）。
+
+#### A. Python `3.12` で入れる場合（推奨・既定）
+
+```powershell
+uv sync --frozen --extra cu128
+```
+
+#### B. Python `3.10` で入れる場合
+
+```powershell
+uv sync --frozen --python 3.10 --extra cu128
+```
+
+4. 起動バッチをダブルクリックします。
+   - **Irodori-TTS 本体（音声生成 WebUI / ポート `7860`）**: `run_irodori_enhanced_plus_webui.bat`
+   - **話者登録・声質モデル作成ツール（Speaker Inversion Studio / ポート `7861`）**: `run_speaker_inversion_webui.bat`
+   - モデルのキャッシュ（`hf_cache/`）と一時ファイル（`.tmp/`）はリポジトリ直下へ自動固定され、初回起動時にモデルが自動取得されます。
+
+<details>
+<summary>うまくいかないとき・別環境 / Cドライブ容量を抑えたい場合</summary>
+
+- **`git` / `uv` が「認識されません」と出る**: インストール後に PowerShell を閉じずに続けて実行している可能性があります。PowerShell を開き直してください。
+- **`winget` が使えない環境**:
+  - Git 公式: https://git-scm.com/downloads/win
+  - `uv` 公式: https://docs.astral.sh/uv/getting-started/installation/
+- **Cドライブの容量を使いたくない場合**:
+  - 既定では `uv` のキャッシュと取得した Python 本体が Cドライブ（ユーザープロファイル配下）に保存されます。別ドライブに置きたい場合は、**`uv sync` を実行する前に**ユーザー環境変数 `UV_CACHE_DIR`（例：`D:\uv\cache`）と `UV_PYTHON_INSTALL_DIR`（例：`D:\uv\python`）を設定し、PowerShell を開き直してください。
+  - なお、本アプリのモデルキャッシュ（`hf_cache/`）と一時ファイル（`.tmp/`）は追加設定なしでリポジトリ直下に固定されます。
+- **NVIDIA 以外の環境（CPU / AMD / Intel GPU）や macOS / Linux**:
+  - 本手順の `--extra cu128` と `.bat` は Windows 64bit + NVIDIA GPU 専用です。`pyproject.toml` には `cpu` / `rocm` / `xpu` 定義もありますが、本リリースでは未検証です。
+- **Python 標準の `pip` について**:
+  - `pip` 単独導入は `uv.lock` の再現性が効かず、本リリースでは未検証のため手順に含めていません。
+
+</details>
+
+---
+
 ## 3つの系譜と機能比較表 (3 Versions Comparison)
 
-| 機能・仕様 | ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス版 | ③ 当・魔改造版 (Irodori-TTS-Enhanced-Plus v0.5.0) |
+| 機能・仕様 | ① 本家 (Aratako/Irodori-TTS) | ② 第一世代エンハンス版 | ③ 当・魔改造版 (Irodori-TTS-Enhanced-Plus v0.5.1) |
 |---|---|---|---|
 | **作者 / 開発者** | Aratako 氏 | 有志コミュニティ非公式スクリプト | **Charanporan** |
 | **スクリプト名** | `gradio_app.py` / `gradio_app_voicedesign.py` | `gradio_app_enhance.py` (初期) | **`gradio_app_enhance.py` (Enhanced Plus)** |
@@ -56,6 +126,8 @@ tags:
 
 保守性・拡張性を最大化するため、巨大化したスクリプトを機能ごとに独立したモジュールへ完全分割しています。
 
+- **`runtime_env.py`**: キャッシュ・一時フォルダ（`HF_HOME` / `HF_DATASETS_CACHE` / `TORCH_HOME` / `TEMP` / `TMP` / `GRADIO_TEMP_DIR`）のリポジトリ相対固定と、Gradio `allowed_paths` 動的生成の共通モジュール
+
 - **`gradio_app_enhance.py`**: WebUI メインオーケストレーター（UI構築・推論パイプライン統括）
 - **`config_manager.py`**: 出荷時初期値（`defaults`）と作業値（`saved`）を完全分離した2系統設定JSON管理
 - **`audio_processor.py`**: 無音パディング・無音マージ・語尾コサイン（S字）フェードアウト・振幅トリミング・秒数計算
@@ -77,6 +149,23 @@ tags:
 ---
 
 ## 改変・更新履歴 (Changelog & Release History)
+
+### `v0.5.1-stable` (2026-12-28) - Python 3.10/3.12 両対応・環境変数共通化・配布安定化リリース
+- **[Fix] Python `3.10` / `3.12` 両対応（`sentencepiece` 制約緩和）**:
+  - `pyproject.toml` / `requirements.txt` の `sentencepiece>=0.1.99,<0.2` を `sentencepiece>=0.1.99` へ緩和し、`uv.lock` を `sentencepiece 0.2.3`（`cp310`〜`cp315` Windows ホイール対応）へ更新（他パッケージのバージョン変更なし）。
+  - Python `3.10.22` および `3.12.16` の双方で、導入・トークナイズ・両 WebUI 起動 HTTP `200`・`v4.1-Small` 1 行オフライン推論（出力波形・振幅完全一致）を実測確認。
+- **[Improvement] 環境変数・一時フォルダ固定の共通化（`runtime_env.py` 新設）と `TEMP`/`TMP` 上書き漏れ修正**:
+  - `gradio_app_enhance.py`・`speaker_inversion_pipeline.py`・`speaker_inversion_worker.py` の環境変数固定を `runtime_env.py` へ統合し、`gradio_app_enhance.py` でも `import gradio` 前にリポジトリ相対固定を実行。
+  - Windows 既定の `TEMP` / `TMP`（システムドライブ配下）が `os.environ.setdefault()` でスキップされていた潜在バグを修正し、`.bat` 以外からの直接起動時も `REPO_ROOT/.tmp` へ固定されるよう改善（別ドライブの明示指定は尊重）。
+- **[Security / Portability] Gradio `allowed_paths` のドライブ全体ハードコード廃止**:
+  - `gradio_app_enhance.py` の `allowed_paths=["D:/"]` および `speaker_inversion_pipeline.py` の `REPO_ROOT.anchor`（ドライブ全体許可）を廃止し、`REPO_ROOT`（配下の `data/`・`outputs/`・`models/`・`.tmp/`）＋起動時 `output_dir`（`%date%` 等プレースホルダ手前の親を解決）に限定。起動後に許可範囲外フォルダへ出力した場合は画面上に再起動案内の警告トーストを表示。
+- **[Fix / Reliability] `config_manager.py` のパス固定とアトミック保存**:
+  - `CONFIG_PATH` をカレントディレクトリ依存の相対パスから `Path(__file__).resolve().parent / "irodori_config.json"` へ変更し、`save_config()` を一時ファイル＋`fsync`＋`os.replace()` による破損防止書き込みへ改修。
+- **[Improvement] 起動バッチ堅牢化・案内文言・README 整備**:
+  - `run_irodori_enhanced_plus_webui.bat` / `run_irodori_official_v4_webui.bat` に環境変数固定・事前 `mkdir`・`.venv` 不在エラー案内・`PYTHONUNBUFFERED=1`・終了コード表示を追加。
+  - `gradio_app_enhance.py` の `soundfile` 不在警告文を `uv sync --frozen --extra cu128` 確認案内へ適正化。
+  - 本 `README.md` に最短インストール手順を追記。
+- **※未検証範囲**: Speaker Inversion Studio での文字起こし（`anime-whisper`）・`DACVAE` 前処理・`train.py` 学習 E2E、および FFmpeg 9.1 での音声/動画変換実挙動は本リリース検証では未実施（起動 HTTP `200`・import・サブプロセス `--help` は確認済み）。
 
 ### `v0.5.0-stable` (2026-11-25) - 2話者掛け合い＆最大50行・行別話者/Caption管理リリース
 - **[New Feature] 2話者掛け合い機能（話者1 / 話者2 独立2スロット化）**:

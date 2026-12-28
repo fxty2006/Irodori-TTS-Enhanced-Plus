@@ -11,6 +11,8 @@ REPO_ROOT = Path(__file__).resolve().parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from runtime_env import ensure_runtime_env
+
 PROGRESS_PREFIX = "__SI_PROGRESS__ "
 
 
@@ -22,26 +24,7 @@ def _configure_stdio_and_env() -> None:
             except Exception:
                 pass
 
-    hf_home = REPO_ROOT / "hf_cache"
-    hf_datasets = hf_home / "datasets"
-    torch_home = hf_home / "torch"
-    tmp_dir = REPO_ROOT / ".tmp"
-    gradio_tmp = tmp_dir / "gradio"
-
-    for directory in (hf_home, hf_datasets, torch_home, tmp_dir, gradio_tmp):
-        directory.mkdir(parents=True, exist_ok=True)
-
-    defaults = {
-        "HF_HOME": str(hf_home),
-        "HF_DATASETS_CACHE": str(hf_datasets),
-        "TORCH_HOME": str(torch_home),
-        "TEMP": str(tmp_dir),
-        "TMP": str(tmp_dir),
-        "GRADIO_TEMP_DIR": str(gradio_tmp),
-        "HF_HUB_DISABLE_SYMLINKS_WARNING": "1",
-    }
-    for key, val in defaults.items():
-        os.environ.setdefault(key, val)
+    ensure_runtime_env()
 
 
 def _emit_progress(payload: dict[str, Any]) -> None:

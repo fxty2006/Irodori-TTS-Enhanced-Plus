@@ -5,10 +5,13 @@ Irodori-TTS Enhanced: Configuration Manager (config_manager.py)
 
 import copy
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Any, Dict
 
-CONFIG_PATH = Path("irodori_config.json")
+REPO_ROOT = Path(__file__).resolve().parent
+CONFIG_PATH = REPO_ROOT / "irodori_config.json"
 
 
 # 出荷時推奨初期値マスター（不変定義）
@@ -105,16 +108,36 @@ def load_saved_config() -> Dict[str, Any]:
     return merged
 
 def save_config(saved_dict: Dict[str, Any]) -> None:
-    """指定された設定辞書を 'saved' セクションに格納し、'defaults' と合わせた2系統構造で保存する。"""
+    """指定された設定辞書を 'saved' セクションに格納し、'defaults' と合わせた2系統構造でアトミック保存する。"""
+    tmp_path: Path | None = None
     try:
+        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
         data_to_write = {
             "defaults": SYSTEM_DEFAULT_CONFIG,
             "saved": saved_dict,
         }
-        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=CONFIG_PATH.parent,
+            prefix=f".{CONFIG_PATH.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as f:
+            tmp_path = Path(f.name)
             json.dump(data_to_write, f, indent=4, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, CONFIG_PATH)
+        tmp_path = None
     except Exception as e:
         print(f"[Config Error] Failed to save config to {CONFIG_PATH}: {e}")
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
 
 # 後方互換用エイリアス
 load_config = load_saved_config

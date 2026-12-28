@@ -9,6 +9,11 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+# Ensure repo-relative cache/temp dirs before Gradio/Torch import temporary-dir defaults.
+from runtime_env import build_allowed_paths, ensure_runtime_env, is_path_within_allowed
+
+ensure_runtime_env()
+
 import gradio as gr
 import numpy as np
 from irodori_tts.gradio_emoji_palette import EMOJI_PALETTE_CSS, build_emoji_palette
@@ -20,7 +25,7 @@ except ImportError:
     sf = None
     print("--- [SYSTEM CHECK] ---")
     print("Warning: 'soundfile' library not found. WAV merging will be skipped.")
-    print("Please install it using: uv pip install soundfile")
+    print("Please check your .venv and run: uv sync --frozen --extra cu128")
     print("----------------------\n")
 
 
@@ -80,6 +85,7 @@ SPEAKER_CHOICE_SPK2 = "話者2"
 SPEAKER_CHOICE_NONE = "参照なし"
 LINE_SPEAKER_CHOICES = [SPEAKER_CHOICE_SPK1, SPEAKER_CHOICE_SPK2, SPEAKER_CHOICE_NONE]
 SPEAKERS_DIR = Path(__file__).resolve().parent / "models" / "speakers"
+_STARTUP_ALLOWED_PATHS: list[str] = []
 
 
 def _list_speaker_embedding_choices() -> list[tuple[str, str]]:
@@ -1323,6 +1329,11 @@ def _run_generation(
     
     out_dir = Path(resolved_out_dir) if resolved_out_dir else Path("outputs")
     out_dir.mkdir(parents=True, exist_ok=True)
+    if _STARTUP_ALLOWED_PATHS and not is_path_within_allowed(out_dir, _STARTUP_ALLOWED_PATHS):
+        gr.Warning(
+            "音声は保存先へ書き出しますが、起動時の配信許可範囲外のため、"
+            "画面上で再生・表示するには WebUI を再起動してください。"
+        )
     progress(0.82, desc="[保存処理中] 音声トリミング＆個別WAV書き出し中...")
     
     all_out_paths: list[str] = []
@@ -2683,6 +2694,10 @@ def main() -> None:
     parser.add_argument("--debug", action="store_true")
     args = parser.parse_args()
 
+    global _STARTUP_ALLOWED_PATHS
+    saved_cfg = _load_saved_config()
+    _STARTUP_ALLOWED_PATHS = build_allowed_paths(saved_cfg.get("output_dir", "outputs"))
+
     demo = build_ui()
     demo.queue(default_concurrency_limit=1)
     demo.launch(
@@ -2692,7 +2707,7 @@ def main() -> None:
         debug=bool(args.debug),
         inbrowser=True,
         css=CUSTOM_EMOJI_PALETTE_CSS,
-        allowed_paths=["D:/"],
+        allowed_paths=_STARTUP_ALLOWED_PATHS,
     )
 
 

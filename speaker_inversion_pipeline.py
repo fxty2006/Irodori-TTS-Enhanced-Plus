@@ -17,39 +17,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parent
+from runtime_env import REPO_ROOT, build_allowed_paths, ensure_runtime_env
 
 
 def console_log(msg: str) -> None:
     """Print immediate progress/status messages to CMD console."""
     print(msg, flush=True)
-
-
-def ensure_runtime_env() -> dict[str, str]:
-    """Configure repo-relative cache and temporary directories to avoid polluting system drives."""
-    hf_home = REPO_ROOT / "hf_cache"
-    hf_datasets = hf_home / "datasets"
-    torch_home = hf_home / "torch"
-    tmp_dir = REPO_ROOT / ".tmp"
-    gradio_tmp = tmp_dir / "gradio"
-
-    for directory in (hf_home, hf_datasets, torch_home, tmp_dir, gradio_tmp):
-        directory.mkdir(parents=True, exist_ok=True)
-
-    defaults = {
-        "HF_HOME": str(hf_home),
-        "HF_DATASETS_CACHE": str(hf_datasets),
-        "TORCH_HOME": str(torch_home),
-        "TEMP": str(tmp_dir),
-        "TMP": str(tmp_dir),
-        "GRADIO_TEMP_DIR": str(gradio_tmp),
-        "HF_HUB_DISABLE_SYMLINKS_WARNING": "1",
-    }
-    for key, val in defaults.items():
-        os.environ.setdefault(key, val)
-
-    merged = os.environ.copy()
-    return merged
 
 
 # Set environment before importing huggingface_hub / torch / irodori_tts runtime helpers.
@@ -131,22 +104,8 @@ TABLE_HEADERS = ["採用", "ファイル名", "秒数(s)", "文字起こしテ�
 
 
 def get_allowed_paths() -> list[str]:
-    """Return dynamic allowed paths relative to the repository location."""
-    paths = [
-        str(REPO_ROOT),
-        str(REPO_ROOT / "data"),
-        str(REPO_ROOT / "outputs"),
-        str(REPO_ROOT / "models"),
-        str(REPO_ROOT / ".tmp"),
-    ]
-    anchor = REPO_ROOT.anchor
-    if anchor:
-        paths.append(anchor)
-    seen: list[str] = []
-    for p in paths:
-        if p not in seen:
-            seen.append(p)
-    return seen
+    """Return dynamic allowed paths relative to the repository location without exposing whole drives."""
+    return build_allowed_paths()
 
 
 def sanitize_project_name(name: str | None) -> str:
